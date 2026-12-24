@@ -1,0 +1,630 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tracetown · Follow a packet across the web</title>
+<style>
+@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(fonts/inter-latin-wght-normal.woff2) format('woff2')}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#02040a;color:#f4f8ff;font:450 15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+#shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(180deg,#02040a99 0,#02040a00 16%,#02040a00 52%,#02040ab8 100%)}#shade.film{background:none}
+#mast{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:max(14px,env(safe-area-inset-top)) 22px 0}
+#mast strong{font-size:17px;letter-spacing:-.01em;margin-right:auto;display:flex;align-items:center;gap:8px}
+button,.btn{font:inherit;color:#f4f8ff;background:#0d1426cc;border:1px solid #ffffff2e;border-radius:999px;padding:7px 14px;cursor:pointer;text-decoration:none;backdrop-filter:blur(8px)}
+button.go{background:#7ff4ff;color:#03202a;border-color:#7ff4ff;font-weight:600}
+#legend{position:fixed;left:22px;top:calc(max(14px,env(safe-area-inset-top)) + 44px);display:flex;gap:14px;flex-wrap:wrap;font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
+#legend span{opacity:.5;display:flex;align-items:center;gap:6px;padding-bottom:3px;border-bottom:2px solid transparent;transition:opacity .25s}
+#legend span:before{content:"";width:7px;height:7px;background:var(--c)}#legend span:nth-child(1):before{border-radius:50%}#legend span:nth-child(3):before{transform:rotate(45deg)}#legend span:nth-child(4):before{border-radius:2px 50% 50% 50%}
+#legend span.lit{opacity:1;border-color:var(--c)}
+#launch{position:fixed;left:22px;top:50%;transform:translateY(-50%);width:min(540px,calc(100% - 44px))}
+.kicker{font:600 11px ui-monospace,monospace;letter-spacing:.16em;text-transform:uppercase;color:#7ff4ff}
+h1{font-size:clamp(36px,5.4vw,64px);line-height:1.02;letter-spacing:-.03em;margin:12px 0 12px}#sub{font-size:clamp(16px,1.5vw,18px);margin:0 0 20px;opacity:.9;max-width:26em}#nearl{display:block;font-size:13px;margin-top:10px;opacity:.9}#nearl span{opacity:.65}#origl{display:block;font-size:13px;margin-top:10px}#origl span{display:block;opacity:.65;margin-top:3px}#originsel{font:inherit;color:#f4f8ff;background:#0d1426;border:1px solid #ffffff2e;border-radius:10px;padding:5px 8px;margin-left:6px;max-width:100%}#dest input{font-size:clamp(16px,1.4vw,18px);height:40px}h1 em{font-style:normal;color:#7ff4ff}
+#dest{display:flex;gap:8px;background:#0d1426cc;border:1px solid #ffffff2e;border-radius:999px;padding:5px}#dest input{flex:1;min-width:0;background:none;border:0;outline:0;color:#fff;font:inherit;padding:0 12px}
+#choices{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px}#choices button{font-size:13px;padding:5px 12px}#source{font-size:13px;opacity:.78;min-height:2.9em}
+#read{position:fixed;left:44px;right:44px;bottom:15%;pointer-events:none;transition:opacity .22s;text-shadow:0 1px 18px #000,0 0 3px #000a}
+#read .row{display:flex;justify-content:space-between;gap:20px;align-items:baseline}
+#rlabel,#rscene{font:600 13px ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}#rlabel{color:#7ff4ff}#rscene{color:#bb9bff;text-align:right}
+#rmain{font-size:clamp(23px,2.9vw,30px);font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;margin:5px 0 3px;display:flex;gap:26px;flex-wrap:wrap}
+#rdetail,#rplace{font-size:16px}.rsel{background:#0b1222cc;color:#fff;border:1px solid #ffffff3d;border-radius:999px;padding:9px 12px;font:inherit;font-size:13px;pointer-events:auto}#rsub,#rsrc,#rdetail,#rhop{overflow-wrap:anywhere}#rsub{white-space:pre-line}#reelsndl{display:inline-flex;gap:6px;align-items:center;cursor:pointer}#result{right:24px}#read.narrow::before{content:"";position:absolute;inset:-22px -36px -22px -44px;background:linear-gradient(90deg,#02040a8f 60%,#02040a00);z-index:-1}#rplace{color:#ffbc75;text-align:right}
+#result{position:fixed;left:44px;bottom:24%;pointer-events:none;text-shadow:0 1px 22px #000,0 0 4px #000a;transition:opacity .4s}
+#big{font-size:clamp(54px,9vw,104px);font-weight:720;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}#rsub{font-size:clamp(17px,2vw,22px);margin-top:8px}#rsrc{font-size:14px;opacity:.86;margin-top:8px;max-width:600px;white-space:pre-line}
+#acts{position:fixed;left:44px;bottom:calc(11% + env(safe-area-inset-bottom));display:flex;gap:8px;flex-wrap:wrap;transition:opacity .4s}
+#foot{position:fixed;left:22px;right:22px;bottom:max(12px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;font-size:12px}#note{opacity:.7;margin-right:auto}
+#scrub{flex:0 1 300px;accent-color:#7ff4ff}
+dialog{background:#0b1222;color:#f4f8ff;border:1px solid #ffffff2e;border-radius:18px;max-width:min(520px,92vw);padding:22px}dialog::backdrop{background:#000a}dialog p{margin:8px 0;font-size:14px}
+[hidden]{display:none!important}
+#read.upper{bottom:auto;top:17%}#read.narrow{right:28%}
+@media(max-width:700px){#result{bottom:auto;top:58%}#result.low{top:57%}@media(max-height:720px){#result{top:52%}#result.low{top:52%}#big{font-size:46px}}#acts{bottom:calc(7% + env(safe-area-inset-bottom))}#dest{flex-direction:column;border-radius:18px;padding:8px;gap:8px}#dest input{height:44px}#start{height:48px;font-size:17px}#choices button{min-height:40px}#read,#result,#acts{left:20px;right:20px}#read{bottom:19%}#rlabel,#rscene{font-size:12px}#rmain{font-size:22px;line-height:26px;gap:14px}#rdetail,#rplace{font-size:15px;line-height:21px}#big{font-size:52px;line-height:54px}#rsrc{font-size:12px;line-height:16px}#read .row{flex-direction:column;gap:2px}#rscene{display:none}#rplace{text-align:left}#note{font-size:11px;max-width:34vw}#legend{gap:10px;font-size:10px}#launch{top:auto;bottom:9%;transform:none}h1{font-size:34px;line-height:36px}#scrub{flex-basis:120px}}
+@media(max-width:700px){#read.wk{bottom:calc(15% + 26px)}}@media(max-width:360px){#result.neu{top:calc(45% + 12px)}#mast{gap:5px;padding-left:12px;padding-right:12px}#mast strong{font-size:15px}#mast button,#mast .btn{padding:6px 9px;font-size:12px;white-space:nowrap}#legend{font-size:8.5px;gap:6px;flex-wrap:nowrap;white-space:nowrap}#foot #note{display:none}#result{top:45%}#result.low{top:45%}#big{font-size:44px}#acts{gap:6px;bottom:calc(3% + env(safe-area-inset-bottom))}#acts button,#acts .btn,.rsel{padding:7px 10px;font-size:12px}}
+#result.low::before{content:"";position:absolute;inset:-34px -24px -260px -44px;background:linear-gradient(180deg,#02040a00,#02040ac4 18%,#02040ac4);z-index:-1}@media(max-width:360px){#result.neu::before{content:"";position:absolute;inset:-30px -24px -260px -44px;background:linear-gradient(180deg,#02040a00,#02040ab0 18%,#02040ab0);z-index:-1}}
+@media(max-width:700px){#mast button,#mast .btn{padding:6px 10px;font-size:12px;white-space:nowrap}#result{top:50%}#result.low{top:50%}}#pub{font-size:13px;color:#aab6d3;margin:10px 0 2px;max-width:640px}#pub a{color:#9ff3ff}h1.dom{font-size:clamp(26px,6vw,54px);overflow-wrap:anywhere;line-height:1.1}#launch.busy>*:not(#meas),#launch.rdy>*:not(#ready){display:none!important}#meas{max-width:600px}#md{font-size:clamp(26px,6.4vw,52px);font-weight:720;line-height:1.1;overflow-wrap:anywhere;margin:8px 0 18px}#ms1{font-size:17px;display:flex;gap:10px;align-items:center}#ms1 i{flex:none;width:10px;height:10px;border-radius:50%;background:#7ff4ff;box-shadow:0 0 14px #7ff4ff;animation:mp 1.4s ease-in-out infinite}@keyframes mp{50%{opacity:.25;transform:scale(.7)}}#ms2{font-size:14px;color:#aab6d3;margin:6px 0 0 20px;min-height:20px}#mpow{font-size:12px;color:#aab6d3;margin:22px 0 12px;padding-top:12px;border-top:1px solid #ffffff2e;max-width:260px}#mcancel,#again{background:none;border:1px solid #ffffff3d;color:#fff;border-radius:999px;padding:9px 16px;font:inherit;font-size:14px;cursor:pointer}#again{margin-left:8px}#rdyw{font-size:16px;color:#d6deee}#rdyb{font-size:64px;font-weight:720;line-height:1;margin-top:12px}#rdybl{font-size:14px;color:#d6deee;margin-bottom:10px}#rdy2.amber{color:#ffbc75}#rsil{font-size:14px;color:#aab6d3;margin-top:4px}#ready{margin-top:14px;padding:16px 18px;border:1px solid #ffffff2e;border-radius:16px;background:#0b1222d9;max-width:560px}#rdyd{font-size:24px;font-weight:700;margin:4px 0 6px;overflow-wrap:anywhere}#rdy1,#rdy2,#rdy3{font-size:14px;color:#d6deee;line-height:1.5}#ready .go{margin-top:12px}
+</style>
+<canvas id=gl></canvas><div id=shade></div>
+<div id=mast><strong><svg width=18 height=18 viewBox="0 0 24 24" fill=none stroke="#7ff4ff" stroke-width=2.4 stroke-linecap=round><path d="M3 18h6l3-12 3 12h6"/><circle cx=12 cy=6 r=1.6 fill="#fff" stroke=none /></svg>Tracetown</strong><button id=snd aria-pressed=false title="Illustrative sound, off by default">Sound off</button><button id=passport>Passport</button><a class=btn id=explore href="explore.html#explore">Explore ↗</a></div>
+<div id=legend><span style="--c:#59e8ff">Measured</span><span style="--c:#72ecae">Public record</span><span style="--c:#ffbc75">Estimated</span><span style="--c:#bb9bff" class=lit>Illustrated</span></div>
+<div id=launch><div class=kicker>Internet journeys</div><h1>Where does your<br><em>internet go?</em></h1><p id=sub>Type any public website. A public probe measures the route now, and you follow it one network at a time.</p>
+<form id=dest><input id=target aria-label="Journey destination" value="github.com" autocapitalize=none spellcheck=false maxlength=253><button class=go id=start>Start journey →</button></form>
+<p id=pub>Enter a public website. <a href="https://globalping.io" target=_blank rel=noopener>Globalping</a> measurements are public. Do not enter confidential hostnames.</p><label id=nearl><input type=checkbox id=near> Measure from a probe near me <span>(sends your IP address to RIPEstat to estimate your city)</span></label>
+<label id=origl>Where are you connecting from? <select id=originsel aria-label="Choose your opening scene"><option value=auto>Automatic (from the probe record)</option><option value=home>Home</option><option value=workplace>Office</option><option value=datacentre>Data centre</option><option value=other>Other</option></select><span>Choose your opening scene. This changes the picture only, never the measurement.</span></label>
+<div class=kicker style="margin-top:16px;color:#aab6d3">Recorded journeys</div><div id=choices></div><div id=source role=status></div><div id=meas hidden><div class=kicker id=mk>Measuring your journey</div><div id=md></div><div id=ms1 role=status><i></i><span id=mst></span></div><div id=ms2></div><div id=mpow>Powered by Globalping</div><button id=mcancel>Cancel</button></div><div id=ready hidden><div class=kicker id=rdyk></div><div id=rdyd></div><div id=rdyw></div><div id=rdyb></div><div id=rdybl></div><div id=rdy1></div><div id=rdy2></div><div id=rdy3></div><div id=rdy4></div><button class=go id=watch>Watch journey →</button><button id=again>Try another website</button></div></div>
+<div id=read hidden><div class=row><div id=rlabel></div><div id=rscene></div></div><div id=rmain><span id=rhop></span><span id=rms></span></div><div class=row><div id=rdetail></div><div id=rplace></div></div><div id=rsil></div></div>
+<div id=result hidden><div class=kicker id=rk>Measured · traceroute round trip</div><div id=big></div><div id=rsub></div><div id=rsrc></div></div>
+<div id=acts hidden><button id=share class=go>Share journey</button><button id=reel>Record reel</button><select id=reelq class=rsel aria-label="Reel quality"><option value=sd>Standard · 720p</option><option value=hd>High · 1080p</option></select><label class=rsel id=reelsndl><input type=checkbox id=reelsnd> Include sound</label><select id=reelcut class=rsel aria-label="Reel length"><option value=full>Full film</option><option value=short>15-second cut</option></select><a class=btn id=exroute href="explore.html#explore">Explore route</a><button id=replay>Replay</button><button id=again>Try another</button><a class=btn hidden id=save>Save video</a></div>
+<div id=foot><div id=note>Scenery and timing are illustrated · Route data from RIPE Atlas</div><button id=playb hidden>Pause</button><input id=scrub hidden type=range min=0 max=32 step=.01 value=0 aria-label="Journey seconds"><button id=exit hidden>Exit</button></div>
+<dialog id=book><h2 style="margin:0 0 6px">Journey passport</h2><div id=stamps></div><p style="opacity:.7;font-size:12px">Stamps are kept in this browser only.</p><button id=closeb>Close</button></dialog>
+<dialog id=card><h2 style="margin:0 0 10px">Share this journey</h2><img id=cardimg alt="Share card preview" style="width:100%;border-radius:12px;display:block"><p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button id=cardshare class=go>Share</button><a class=btn id=cardlink>Save image</a><button id=closec>Close</button></p></dialog>
+<dialog id=about><h2 style="margin:0 0 6px">About the pictures</h2><p>The photographs are AI-generated illustrations of generic places and equipment. They do not show the actual buildings, cables or servers on this route. Only the overlaid route data is measured or taken from public records; places are estimated from router names.</p><p>Globe imagery: NASA Earth Observatory, Blue Marble (NASA GSFC) and Earth at Night 2016 Black Marble (NASA Goddard / Suomi NPP VIIRS).</p><p>Typing a site asks Globalping to measure a route to it from one public probe; that measurement is public. Recorded journeys come from RIPE Atlas. Router addresses on the route are sent to RIPEstat, and for recordings to Google Public DNS, to name the networks. These services see your IP address as with any web request. With no box ticked, a probe is requested in the country your browser’s language setting names. That is a guess, not your location, and no extra location lookup is made for it. “Measure from a probe near me” also asks RIPEstat to estimate your city from it. A probe is someone else’s connection, never your own. Nothing is stored except passport stamps in this browser.</p><p id=perf style="opacity:.7;font-size:12px"></p><p style="opacity:.8;font-size:13px">Sound is illustrative and off by default. Sound effects and environmental ambience were synthesised for Tracetown or generated with OpenAI Sound and edited for Tracetown.</p><button id=closea>Close</button></dialog>
+<script src="routes.js"></script>
+<script>
+"use strict";
+// ===== Tracetown film F (Claude engine, ChatGPT plates and art direction) =====
+const BUILD='F.15',$=id=>document.getElementById(id),IW=1672,IH=941
+const PL={"size":[1672,941],"origin":"top-left","coordinates":"source pixels","depth":"relative inverse, white near, raw R8","confidence":"Illustrated","shots":[{"id":"A","color":"A-home.webp","depth":"A-home-depth.png","windowCenter":[827,340],"panesXYXY":[[780,294,823,337],[830,294,873,337],[780,343,823,387],[830,343,873,387]],"porchLamp":[996,530],"pulseGuide":[[828,384],[828,411],[858,463],[869,475],[869,638],[889,663],[910,683],[933,731],[948,767],[951,783],[1056,783]],"returnGuide":[[1056,783],[951,783],[948,767],[933,731],[910,683],[889,663],[869,638],[869,475],[858,463],[828,411],[828,384],[827,340]],"motion":{"mask":"A-home-motion.png","mode":"leaf drift X","amplitude":1.15,"unit":"source px","hz":0.19}},{"id":"B","color":"B-highway.webp","depth":"B-highway-depth.png","vanishingPoint":[836,476],"pulseGuide":[[838,790],[837,696],[836,580],[836,515],[836,482]],"motion":{"mask":"B-highway-motion.png","mode":"distant lane glint gain","amplitude":0.12,"unit":"fraction","hz":0.48}},{"id":"C","color":"C-aisle.webp","depth":"C-aisle-depth.png","vanishingPoint":[833,486],"doorXYXY":[785,396,875,572],"trayGuide":[[670,88],[702,185],[732,262],[751,316]],"floorQuad":[[750,575],[915,575],[1188,940],[500,940]],"pulseGuide":[[670,88],[702,185],[732,262],[751,316],[708,330],[702,406],[702,489]],"motion":{"mask":"C-aisle-motion.png","mode":"LED gain","amplitude":0.32,"unit":"fraction","hz":1.15}},{"id":"02","color":"02-access.webp","depth":"02-access-depth.png","pulseGuide":[[1060,870],[1030,789],[948,759],[944,737],[944,700],[930,672]],"outGuide":[[962,670],[975,703],[975,737],[1013,761],[1063,772]],"motion":{"mask":"02-access-motion.png","mode":"wet pavement gain","amplitude":0.035,"unit":"fraction","hz":0.38}},{"id":"04","color":"04-carrier.webp","depth":"04-carrier-depth.png","pulseGuide":[[975,896],[1009,821],[1049,749],[1060,700],[1046,680],[1046,350]],"motion":{"mask":"04-carrier-motion.png","mode":"window gain","amplitude":0.08,"unit":"fraction","hz":0.16}},{"id":"05","color":"05-exchange.webp","depth":"05-exchange-depth.png","pulseGuide":[[649,75],[645,230],[645,407],[663,438],[701,443],[745,418],[768,404]],"outGuide":[[904,404],[927,418],[971,443],[1009,438],[1027,407],[1027,230],[1023,75]],"motion":{"mask":"05-exchange-motion.png","mode":"floor reflection gain","amplitude":0.024,"unit":"fraction","hz":0.21}},{"id":"06","color":"06-ocean.webp","depth":"06-ocean-depth.png","pulseGuide":[[685,758],[756,634],[818,508],[851,447],[859,413]],"label":"Illustrated ocean span \u00b7 Physical path unobserved","motion":{"mask":"06-ocean-motion.png","mode":"wave highlight gain","amplitude":0.13,"unit":"fraction","hz":0.53}},{"id":"08-fins","color":"08-fins.webp","depth":"08-fins-depth.png","pulseGuide":[[696,889],[731,778],[744,735],[744,681]],"motion":{"mask":"08-fins-motion.png","mode":"apron reflection gain","amplitude":0.05,"unit":"fraction","hz":0.24}},{"id":"08-court","color":"08-court.webp","depth":"08-court-depth.png","pulseGuide":[[1065,739],[1007,677],[945,609],[897,554],[853,544]],"motion":{"mask":"08-court-motion.png","mode":"water ripple Y","amplitude":0.85,"unit":"source px","hz":0.42}},{"id":"08-piers","color":"08-piers.webp","depth":"08-piers-depth.png","pulseGuide":[[750,869],[800,762],[863,650],[875,634],[914,634]],"motion":{"mask":"08-piers-motion.png","mode":"water ripple Y","amplitude":0.85,"unit":"source px","hz":0.42}},{"id":"10","color":"10-port.webp","depth":"10-port-depth.png","pulseGuide":[[625,752],[714,667],[767,596],[794,536],[803,483],[805,444]],"returnGuide":[[862,444],[862,485],[841,538],[807,598],[747,671],[652,766]],"led":[846,356],"returnMask":"10-return.png","motion":{"mask":"10-port-motion.png","mode":"LED gain","amplitude":0.32,"unit":"fraction","hz":1.15}},{"id":"A-jp","color":"A-jp.webp","depth":"A-jp-depth.png","windowCenter":[835,277],"panesXYXY":[[676,205,826,343],[835,202,984,343]],"porchLamp":[457,521],"pulseGuide":[[835,356],[985,356],[1025,356],[1025,449],[1025,684],[1025,808],[1025,838],[912,838]],"returnGuide":[[912,838],[1025,838],[1025,808],[1025,684],[1025,449],[1025,356],[985,356],[835,356],[835,277]],"motion":{"mask":"A-jp-motion.png","mode":"leaf drift X","amplitude":1.15,"unit":"source px","hz":0.19}},{"id":"A-eu","color":"A-eu.webp","depth":"A-eu-depth.png","windowCenter":[843,382],"panesXYXY":[[810,329,834,352],[842,329,865,352],[810,355,834,440],[842,355,865,440]],"porchLamp":[839,657],"pulseGuide":[[843,449],[896,449],[904,478],[904,633],[904,841],[904,878],[1031,878]],"returnGuide":[[1031,878],[904,878],[904,841],[904,633],[904,478],[896,449],[843,449],[843,382]],"motion":{"mask":"A-eu-motion.png","mode":"leaf drift X","amplitude":1.15,"unit":"source px","hz":0.19}},{"id":"A-metro","color":"A-metro.webp","depth":"A-metro-depth.png","windowCenter":[837,406],"panesXYXY":[[719,363,759,453],[765,362,826,454],[831,362,909,454],[915,363,952,452]],"porchLamp":[748,656],"pulseGuide":[[837,461],[997,461],[997,630],[997,823],[997,857],[871,857]],"returnGuide":[[871,857],[997,857],[997,823],[997,630],[997,461],[837,461],[837,406]],"motion":{"mask":"A-metro-motion.png","mode":"leaf drift X","amplitude":1.15,"unit":"source px","hz":0.19}},{"id":"A-tropic","color":"A-tropic.webp","depth":"A-tropic-depth.png","windowCenter":[836,274],"panesXYXY":[[685,195,756,342],[764,195,908,342],[916,195,985,342]],"porchLamp":[844,451],"pulseGuide":[[836,353],[957,353],[957,437],[957,603],[957,774],[957,831],[839,831]],"returnGuide":[[839,831],[957,831],[957,774],[957,603],[957,437],[957,353],[836,353],[836,274]],"motion":{"mask":"A-tropic-motion.png","mode":"leaf drift X","amplitude":1.15,"unit":"source px","hz":0.19}},{"id":"O-neutral","color":"O-neutral.webp","depth":"O-neutral-depth.png","windowCenter":[765,371],"panesXYXY":[[734,361,795,381],[716,392,815,449]],"porchLamp":null,"pulseGuide":[[766,433],[766,474],[776,531],[798,610],[822,692],[839,758],[848,821],[847,860]],"returnGuide":[[847,860],[848,821],[839,758],[822,692],[798,610],[776,531],[766,474],[766,433],[765,371]],"motion":{"mask":"O-neutral-motion.png","mode":"window gain","amplitude":0.055,"unit":"fraction","hz":0.13}},{"id":"O-work","color":"O-work.webp","depth":"O-work-depth.png","windowCenter":[883,396],"panesXYXY":[[599,334,745,438],[756,334,821,438],[850,334,916,438],[927,334,1072,438]],"porchLamp":null,"pulseGuide":[[883,441],[836,441],[836,607],[836,758],[834,812],[828,860]],"returnGuide":[[828,860],[834,812],[836,758],[836,607],[836,441],[883,441],[883,396]],"motion":{"mask":"O-work-motion.png","mode":"apron reflection gain","amplitude":0.065,"unit":"fraction","hz":0.28}},{"id":"O-dc","color":"O-dc.webp","depth":"O-dc-depth.png","windowCenter":[850,427],"panesXYXY":[[814,419,843,435],[844,419,857,435],[858,419,885,435]],"porchLamp":null,"pulseGuide":[[844,452],[844,481],[846,550],[848,665],[849,782],[849,860]],"returnGuide":[[849,860],[849,782],[848,665],[846,550],[844,481],[844,452],[850,427]],"motion":{"mask":"O-dc-motion.png","mode":"LED gain","amplitude":0.32,"unit":"fraction","hz":1.15}}],"campusSlots":["08-court","08-piers","08-fins","08-piers","08-court","08-fins"],"globe":{"day":"plates/globe/day.jpg","night":"plates/globe/night.webp"},"homes":{"suburban":"A","eastAsianUrban":"A-jp","europeanResidential":"A-eu","metropolitan":"A-metro","tropical":"A-tropic"},"origins":{"unknown":"O-neutral","workplace":"O-work","dataCentre":"O-dc","home":{"suburban":"A","eastAsianUrban":"A-jp","europeanResidential":"A-eu","metropolitan":"A-metro","tropical":"A-tropic"}}}
+const shotOf=Object.fromEntries(PL.shots.map(s=>[s.id,s]))
+const sat=x=>Math.min(1,Math.max(0,x)),sm=x=>{x=sat(x);return x*x*(3-2*x)},mx=(a,b,k)=>a+(b-a)*k
+// ---------- route model: groups, roles, place clues ----------
+const GAZ=[['irnitx|grpvtx|crtntx|dllatx|dllstx|eqdfw|codfw|dfw|dallas','Dallas',32.8,-96.8,'NA'],['hstqtx|hou|iah|houston','Houston',29.8,-95.4,'NA'],['atlnga|atl|atlanta','Atlanta',33.7,-84.4,'NA'],
+['asbnva|iad|eqix-dc|ashburn|eqiad','Ashburn',39.0,-77.5,'NA'],['dca|washington|wdc','Washington',38.9,-77.0,'NA'],['nycmny|nyc|jfk|lga|ewr|newyork|nyiix','New York',40.7,-74.0,'NA'],
+['chcgil|chi|ord|chicago','Chicago',41.9,-87.6,'NA'],['snjsca|sjc|sanjose|sv[0-9]','San Jose',37.3,-121.9,'NA'],['lsanca|lax|losangeles','Los Angeles',34.1,-118.2,'NA'],['sttlwa|sea|seattle','Seattle',47.6,-122.3,'NA'],
+['dnvrco|den|denver','Denver',39.7,-105.0,'NA'],['miamfl|mia|miami','Miami',25.8,-80.2,'NA'],['bstnma|bos|boston','Boston',42.4,-71.1,'NA'],['phnxaz|phx|phoenix','Phoenix',33.4,-112.1,'NA'],
+['sfo|sanfrancisco|pao|paloalto','San Francisco',37.8,-122.4,'NA'],['tor|toroc|yyz|toronto','Toronto',43.7,-79.4,'NA'],['mtl|yul|montreal','Montreal',45.5,-73.6,'NA'],['yvr|vancouver','Vancouver',49.3,-123.1,'NA'],
+['lon|lhr|ldn|london|thn|slough','London',51.5,-0.1,'EU'],['ams|amsterdam','Amsterdam',52.4,4.9,'EU'],['fra|frankfurt|ffm','Frankfurt',50.1,8.7,'EU'],['par|cdg|paris','Paris',48.9,2.4,'EU'],
+['mad|madrid','Madrid',40.4,-3.7,'EU'],['mil|mxp|milan','Milan',45.5,9.2,'EU'],['sto|arn|stockholm','Stockholm',59.3,18.1,'EU'],['dub|dublin','Dublin',53.3,-6.3,'EU'],['zrh|zurich','Zurich',47.4,8.5,'EU'],['waw|warsaw','Warsaw',52.2,21.0,'EU'],
+['tyo|nrt|hnd|tokyo|jtha','Tokyo',35.7,139.7,'AS'],['osa|kix|osaka','Osaka',34.7,135.5,'AS'],['hkg|hkth|hongkong','Hong Kong',22.3,114.2,'AS'],['sin|sgp|singapore','Singapore',1.35,103.8,'AS'],
+['sel|icn|seoul','Seoul',37.6,127.0,'AS'],['bom|mumbai','Mumbai',19.1,72.9,'AS'],['maa|chennai','Chennai',13.1,80.3,'AS'],['dxb|dubai','Dubai',25.2,55.3,'AS'],['tpe|taipei','Taipei',25.0,121.5,'AS'],
+['syd|sydney','Sydney',-33.9,151.2,'OC'],['mel|melbourne','Melbourne',-37.8,145.0,'OC'],['akl|auckland','Auckland',-36.8,174.8,'OC'],
+['gru|saopaulo|spo','Sao Paulo',-23.5,-46.6,'SA'],['eze|buenosaires','Buenos Aires',-34.6,-58.4,'SA'],['scl|santiago','Santiago',-33.4,-70.7,'SA'],['bog|bogota','Bogota',4.7,-74.1,'SA'],
+['jnb|johannesburg','Johannesburg',-26.2,28.0,'AF'],['cpt|capetown','Cape Town',-33.9,18.4,'AF'],['los|lagos','Lagos',6.5,3.4,'AF'],['nbo|nairobi','Nairobi',-1.3,36.8,'AF'],['cai|cairo','Cairo',30.0,31.2,'AF']
+].map(([r,name,lat,lon,reg])=>{let long=r.split('|').filter(x=>/^[a-z]{6,}$/.test(x));return {re:new RegExp('(^|[^a-z])('+r+')([^a-z]|$)'+(long.length?'|('+long.join('|')+')':'')),name,lat,lon,reg}})
+// A place clue needs a router-style name: at least three labels, a digit somewhere, and a known code in the part left of the registrable domain.
+const placeOf=h=>{h=(h||'').toLowerCase().replace(/\.$/,'');let L=h.split('.');if(L.length<3||!/\d/.test(h))return null
+ if(/\.(ne|ad|or)\.jp$/.test(h)&&L.length>=4)return JAPAN;let left=L.slice(0,-2).join('.');return GAZ.find(g=>g.re.test(left))||null}
+const JAPAN={name:'Japan',lat:35.7,lon:139.7,reg:'AS'}
+const RAD=Math.PI/180,kmBetween=(a,b)=>{let p=Math.sin((b.lat-a.lat)*RAD/2)**2+Math.cos(a.lat*RAD)*Math.cos(b.lat*RAD)*Math.sin((b.lon-a.lon)*RAD/2)**2;return 12742*Math.asin(Math.sqrt(p))}
+const clean=s=>{s=String(s||'');if(s.includes(' - '))s=s.split(' - ').slice(1).join(' - ');s=s.replace(/\(.*?\)/g,'').replace(/,?\s+(inc|llc|ltd|corp|corporation|co|gmbh|ag|plc|foundation inc)\.?$/i,'').replace(/,?\s+(inc|llc|ltd|corp)\.?$/i,'').trim();return s.length>34?s.slice(0,33)+'…':s}
+const soft=x=>String(x).replace(/([^\s.\-]{2}[.\-])(?=[^\s]{3})/g,'$1\u200b')
+const msText=v=>v==null?'—':(v<10?v.toFixed(2):v.toFixed(1))+'\u00a0ms'
+const hashOf=h=>{let x=19;for(const ch of h)x=(Math.imul(x,31)+ch.charCodeAt(0))>>>0;return x}
+const hopLine=h=>h.blank?'No reply':[h.host?h.host+' (Public record)':'',h.est?h.holder+' (Estimated)':h.holder,h.asn&&!h.est?'AS'+h.asn:'',h.ip].filter(Boolean).join(' · ')
+function model(a){
+ let groups=[],last=null,places=[],end=a.hops.at(-1)?.end
+ for(let h of a.hops){let key=h.blank?null:h.est?'~'+h.holder:h.asn||(/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(h.ip||'')?null:'?'),g=groups.at(-1);if(!g||g.key!==key){g={key,rows:[],holder:h.holder,est:h.est};groups.push(g)}g.rows.push(h)}
+ let firstAsn=groups.findIndex(g=>g.key&&g.key!=='?'&&!g.est),word=(clean(groups[firstAsn]?.holder).split(/[\s-]/)[0]||'').toLowerCase()
+ groups.forEach((g,i)=>{let text=g.rows.map(r=>r.host+' '+r.holder).join(' ').toLowerCase()
+  g.role=!g.key?(i===0?'home':'unknown'):g.key==='?'?(firstAsn<0||i<firstAsn?'access':'transit'):(g.est||(end&&g.key===end))?'destination':/eqix|equinix|de-cix|decix|linx|ams-ix|any2|ix[.]/.test(text)?'exchange':i===firstAsn?'access':(word&&clean(g.holder).toLowerCase().startsWith(word))?'backbone':'transit'
+  g.name=g.role==='home'?'Home network':g.role==='unknown'?'No reply':g.key==='?'?'Operator unknown':clean(g.holder)||'AS'+g.key
+  g.cities=[];for(let r of g.rows){r.place=placeOf(r.host);if(r.place&&last&&r.place.name==='Japan'&&last.reg==='AS')r.place=last;if(r.place&&last===JAPAN&&r.place!==JAPAN&&kmBetween(last,r.place)<1500){places[places.length-1]=r.place;last=r.place}if(r.place&&!g.cities.length&&r.place===last)g.cities.push(r.place.name);if(r.place&&r.place!==last){g.cities.push(r.place.name);if(last&&(kmBetween(last,r.place)>3500||last.reg!==r.place.reg))g.span={from:last.name,to:r.place.name,km:kmBetween(last,r.place),sea:(x=>x==='AS-NA'||x==='NA-AS'||x==='NA-OC'||x==='OC-NA'?'Pacific':x==='EU-NA'||x==='NA-EU'||x==='SA-EU'||x==='EU-SA'||x==='AF-NA'||x==='NA-AF'?'Atlantic':'Long-haul')(last.reg+'-'+r.place.reg)};last=r.place;places.push(r.place)}r.at=r.place?r.place.name:null}
+  g.from=g.rows[0].n;g.to=g.rows.at(-1).n})
+ if(a.origin&&(!places.length||kmBetween(a.origin,places[0])>60))places.unshift(a.origin)
+ return {groups,places}
+}
+// what kind of place the measuring probe sits in, from RIPE Atlas only: anchor status first, then the host's own tags; never from the ISP name
+function originOf(tags,anchor){if(anchor)return {type:'datacentre',why:'RIPE Atlas anchor · hosted in a data centre'};let t=new Set(tags||[]),k=[t.has('home')&&'home',(t.has('office')||t.has('academic'))&&'workplace',(t.has('datacentre')||t.has('data-centre'))&&'datacentre'].filter(Boolean)
+ return k.length===1?{type:k[0],why:(k[0]==='workplace'&&t.has('academic')?'Academic site':k[0]==='workplace'?'Workplace':k[0]==='home'?'Home':'Data centre')+' · Reported by the probe host'}:{type:'unknown',why:'Origin type unknown'}}
+const OPEN={home:'A request leaves home',workplace:'A request leaves the workplace',datacentre:'A request leaves a data centre',unknown:'The journey begins'}
+const SCENE_NAME={home:'Home',workplace:'Workplace',datacentre:'Equipment room',unknown:'Network connection'}
+const LIT={'O-neutral':[.2,.18],'O-work':[.3,.26],'O-dc':[.12,.14]}          // start gain in linear light, seconds to restore
+let pref='auto';try{pref=localStorage.tt3origin||'auto'}catch{}
+// which illustrated home opens and closes the journey: chosen by the region of the first place clue, never claimed to be a real building
+function homeFor(p){let H=PL.homes;if(!p)return H.metropolitan;if(Math.abs(p.lat)<23.5)return H.tropical;if(p.lon>-170&&p.lon<-50)return H.suburban;if(p.lon>-25&&p.lon<45&&p.lat>35)return H.europeanResidential;if(p.lon>95&&p.lon<150&&p.lat>20)return H.eastAsianUrban;return H.metropolitan}
+// ---------- editorial cut: which plate shows which part of the route ----------
+function outcome(a){let H=a.hops,ans=H.filter(h=>!h.blank),lastA=ans.at(-1)||null,f=H.at(-1),ok=!!(a.reached&&f&&!f.blank&&f.ms!=null),trail=lastA?H.filter(h=>h.n>lastA.n):H,rng=x=>x.length?(x[0].n===x.at(-1).n?'Hop '+x[0].n:'Hops '+x[0].n+'–'+x.at(-1).n):''
+ let T=ok?'':rng(trail),part=!ok&&lastA
+ return {ok,lastA,silentAll:!ans.length,trail:T,kicker:ok?(a.rttKind==='average'?'Measured average round trip':'Measured · traceroute round trip'):part?'Measured route · partial':'Measured route · no replies',reelKicker:ok?(a.rttKind==='average'?'MEASURED AVERAGE ROUND TRIP':'MEASURED TRACEROUTE ROUND TRIP'):part?'MEASURED ROUTE · PARTIAL':'MEASURED ROUTE · NO REPLIES',
+  big:ok?msText(f.ms):part?'Hop '+lastA.n:'0 replies',sub:ok?H.length+' hops to '+a.name:part?'Last recorded reply':H.length+' hop positions tested',sub2:part?T+' silent':null,line:ok?(a.fresh?'Globalping MTR · Public probe in '+a.probe:null):'No reply from '+a.name,note:ok?(a.fresh?'Measured from a public probe, not your own connection. Page load time varies.':'Traceroute timing. Page load time varies.'):'A missing reply does not mean the website is offline.'}}
+function readout(g,N,scene,rep0,at){
+ let ans=g.rows.filter(r=>!r.blank),rep=rep0||ans.at(-1)||g.rows[0],range=g.from===g.to?'Hop '+g.from:'Hops '+g.from+'–'+g.to
+ if(g.role==='unknown')return {hop:rep,label:'No measurement',chips:[3],main:range+' of '+N,ms:'No reply',detail:'These routers did not answer the probe',place:'',scene}
+ let est=g.est,priv=g.role==='home'
+ return {hop:rep,label:'Measured RTT'+(g.from===g.to?'':' · '+range.toLowerCase()),chips:[0,priv||g.key==='?'?-1:1,(est||g.cities.length)?2:-1,3],main:'Hop '+rep.n+' of '+N,ms:msText(rep.ms),
+  detail:priv?'Private address · your side of the router':(g.key==='?'?'Operator unknown · no public record for this address':(est?'':'AS'+g.key+' · ')+g.name+(est?' · operator estimated':'')),place:at?at+' · Estimated':g.cities.length?g.cities.slice(0,3).join(' → ')+' · Estimated':'',scene}
+}
+// up to n beats for one network: the last answering hop at each place clue, spread across the group
+function beats(g,N,scene,n){let byPlace=[];for(let r of g.rows){if(r.blank||!r.at)continue;let b=byPlace.at(-1);if(b&&b.at===r.at)b.hop=r;else byPlace.push({at:r.at,hop:r})}
+ if(byPlace.length<2||n<2)return [readout(g,N,scene)];let pick=byPlace.length<=n?byPlace:Array.from({length:n},(_,k)=>byPlace[Math.round(k*(byPlace.length-1)/(n-1))])
+ return pick.map(b=>readout(g,N,scene,b.hop,b.at))}
+function cut(a){
+ let M=model(a),N=a.hops.length,G=M.groups,by=r=>G.filter(g=>g.role===r),span=G.find(g=>g.span)
+ let OUT=outcome(a),acc=[...by('home'),...by('access')],tr=by('transit').filter(g=>g.key!=='?'),ex=by('exchange'),dest=by('destination'),mid=G.filter(g=>!acc.includes(g)&&(!OUT.ok||!dest.includes(g))&&g.role!=='unknown')
+ let special=ex.length&&(!tr.length||ex.reduce((n,g)=>n+g.rows.length,0)>=tr.reduce((n,g)=>n+g.rows.length,0))?'05':tr.length?'04':null
+ const most=(arr,n)=>[...arr].sort((x,y)=>y.rows.length-x.rows.length).slice(0,n).sort((x,y)=>x.from-y.from)
+ let sp=most(special==='05'?ex:special==='04'?tr:[],1),hw=mid.filter(g=>!sp.includes(g)),silent=by('unknown')
+ let campus=PL.campusSlots[hashOf(a.name.toLowerCase().replace(/\.$/,''))%6],final=a.hops.at(-1)
+
+ let silentNote=silent.length?silent.map(g=>(g.from===g.to?'Hop '+g.from:'Hops '+g.from+'–'+g.to)).join(', ')+' · No reply':''
+ let OG=a.originType?{type:a.originType,why:a.originWhy}:{type:'unknown',why:'Origin type unknown'},pick=pref==='auto'?OG.type:pref,chosen=pref!=='auto'
+ let HOME=pick==='home'?homeFor(M.places[0]):pick==='workplace'?PL.origins.workplace:pick==='datacentre'?PL.origins.dataCentre:PL.origins.unknown;if(window.__forceScene)HOME=window.__forceScene;let SN=SCENE_NAME[pick]||'Network connection',DC=HOME===PL.origins.dataCentre,S=[],add=(id,dur,scene,groups,extra={})=>S.push({id,dur,scene,reads:groups.map(g=>readout(g,N,scene)),...extra})
+ add('G',3,'Earth · NASA imagery',[],{globe:true})
+ const endRead=sc=>({label:'Measured route ends',chips:[0,3],main:'The trace ends here',ms:'',detail:OUT.silentAll?'No router answered the probe.':'No reply was recorded from the destination.',after:OUT.trail?OUT.trail+' of '+N+' · No response recorded':'',place:'',scene:sc})
+ add(HOME,4,SN,[],{home:true,caption:[chosen?'Opening scene chosen by you · Illustrated':OG.type==='unknown'?'Illustrated scene':'Probe record · Illustrated scene',a.fresh&&!chosen?'The journey begins':OPEN[chosen?(OPEN[pick]?pick:'unknown'):OG.type],a.fresh?(chosen?'Probe: ':'')+OG.why.replace(' · Globalping','')+' · '+a.where+' · Globalping':(chosen?'Probe: ':'')+OG.why+' · Bound for '+a.name],chips:OG.type==='unknown'?[3]:[1,3],dim:.3})
+ let accRead=most(acc.filter(g=>g.role==='access').length?acc.filter(g=>g.role==='access'):acc,1),noCab=pick!=='home'
+ if(!noCab&&!OUT.silentAll)add('02',3,'Street cabinet',accRead)        // only a home origin passes a residential street cabinet
+ // the middle act follows hop order: consecutive networks share a photograph, a long-haul span sits exactly between its two place clues
+ if(OUT.silentAll)S.push({id:'B',dur:3.8,scene:'Long-haul route',reads:[endRead('Long-haul route')],end:true})
+ else{let order=mid.length?mid:acc.slice(-1),plateOf=g=>sp.includes(g)?special:'B',nameOf={B:'Long-haul route','04':'Carrier building','05':'Interconnection room'},runs=[]
+  for(let g of order){let pl=plateOf(g);if(g.span&&runs.length)runs.push({ocean:g.span});else if(g.span)runs.push({ocean:g.span});let r=runs.at(-1);if(!r||r.ocean||r.id!==pl){r={id:pl,gs:[]};runs.push(r)}r.gs.push(g)}
+  let nRuns=runs.filter(r=>!r.ocean).length,first=true
+  for(let r of runs){if(r.ocean){add('06',4,r.ocean.sea+' crossing',[],{caption:['Estimated geography',r.ocean.from+' → '+r.ocean.to,'Approximately '+(Math.round(r.ocean.km/100)*100).toLocaleString('en-US')+' km between location clues · Physical cable route unknown'],chips:[2,3]});continue}
+   let sc=nameOf[r.id],keep=most(r.gs,nRuns>1?2:3),rs=keep.length===1?beats(keep[0],N,sc,nRuns>1?2:3):keep.map(g=>readout(g,N,sc))
+   if(first&&noCab&&mid.length)rs=[...accRead.map(g=>readout(g,N,sc)),...rs].slice(0,3);first=false
+   S.push({id:r.id,dur:Math.max(3,Math.min(8,rs.length*2.6+(nRuns===1?.2:0))),scene:sc,reads:rs})}}
+ if(!OUT.ok){let L=S.at(-1)
+  if(!L.end){if(!L.reads){S.push({id:'B',dur:3,scene:'Long-haul route',reads:[]});L=S.at(-1)}
+   let g=G.find(g=>g.rows.includes(OUT.lastA)),have=L.reads.at(-1)?.hop?.n===OUT.lastA.n;L.reads=L.reads.slice(have?-3:-2)
+   if(!have){let r=readout(g,N,L.scene,OUT.lastA);r.label='Measured RTT · last response';r.main='Hop '+OUT.lastA.n+' of '+N;L.reads.push(r)}else L.reads.at(-1).label='Measured RTT · last response'
+   L.reads.push(endRead(L.scene));L.end=true;L.dur=L.reads.length*2.7}
+  add(HOME,3.8,SN,[],{home:true,result:true,dim:.3,noReply:true})}
+ else{
+ add(campus,3,'Destination campus',most(dest,1))
+ add('C',3,'Server aisle',[],{reads:[{hop:final,label:'Measured RTT · final hop',chips:[0,1,final.place?2:-1,3],main:'Hop '+final.n+' of '+N,ms:msText(final.ms),detail:(final.asn?'AS'+final.asn+' · ':'')+clean(final.holder),place:final.place?final.place.name+' · Estimated':'',scene:'Server aisle'}]})
+ add('10',2.5,'Network port',[],{caption:['Illustrated scene','The reply starts back','A generic network port, not a specific server'],capFrom:.492,reply:true})
+ {let back=S.filter(x=>!x.globe&&!x.home&&x.id!=='10').reverse();for(let b of back)add(b.id,.95,b.scene,[],{rev:true,caption:['Illustrated return','The reply travels back','Actual return path unknown']})}
+ add(HOME,2.5,SN,[],{home:true,caption:['Illustrated return','The reply arrives','Actual return path unknown'],ret:true,dim:.3})
+ S.at(-1).dur=3
+ add(HOME,3.4,SN,[],{home:true,result:true,dim:1})
+ }
+ for(let u of silent){if(!OUT.ok&&(!OUT.lastA||u.from>OUT.lastA.n))continue;let all=S.flatMap(s=>s.reads||[]).filter(r=>r.hop),before=all.filter(r=>r.hop.n<u.from).sort((x,y)=>y.hop.n-x.hop.n)[0]||all.sort((x,y)=>x.hop.n-y.hop.n)[0]
+  if(before)before.silent=(before.silent?before.silent+', ':'')+(u.from===u.to?'Hop '+u.from:'Hops '+u.from+'–'+u.to)+' · No reply'}
+ let t=0;for(let s of S){s.t0=t;t+=s.dur}
+ return {shots:S,dur:t,model:M,campus,home:HOME,origin:OG,scenePick:pick,sceneChosen:chosen,out:OUT}
+}
+// ---------- the 15-second social edit: its own timeline, built only from shots and measured values of the full cut ----------
+function cutShort(a){let F=cut(a),O=F.out,S=[],N=a.hops.length,full=F.shots,org=full.find(x=>x.home),midS=full.filter(x=>!x.globe&&!x.home&&!x.rev&&x.id!=='10'&&x.id!=='C'&&x.id!=='02'&&!x.id.startsWith('08'))
+ const brief=(r,sc)=>r.hop?{...r,label:'Measured RTT · hop '+r.hop.n,main:msText(r.hop.ms),ms:'',detail:r.place?'':r.detail.replace(/^AS\d+ · /,'').replace(' · operator estimated','').replace(/ · no public record.*/,''),place:r.place?r.place.replace(' · Estimated','').split(' → ').at(-1)+' · Estimated':'',silent:null,scene:sc||r.scene}:r
+ S.push({id:'G',dur:1.6,scene:'Earth · NASA imagery',reads:[],globe:true})
+ S.push({...org,dur:1.4,reads:[],caption:[org.caption[0],'Heading to '+a.name,F.origin.why],short1:true})
+ let ocean=midS.find(x=>x.id==='06'),plates=midS.filter(x=>x.reads&&x.reads.some(r=>r.hop)),all=plates.flatMap(x=>x.reads.filter(r=>r.hop).map(r=>({r,x})))
+ if(!O.ok){let L=midS.filter(x=>x.end).at(-1);if(L){let rs=L.reads.slice(-2).map(r=>brief(r));let pre=all.filter(q=>q.x!==L)[0];if(pre)S.push({id:pre.x.id,dur:2.2,scene:pre.x.scene,reads:[brief(pre.r)]});else if(all.length>2)rs=[brief(all[0].r),...rs]
+   S.push({id:L.id,dur:15-1.6-1.4-(pre?2.2:0)-4.2,scene:L.scene,reads:rs,end:true})}
+  S.push({...full.at(-1),dur:4.2})}
+ else{
+  if(ocean&&all.length){let q=all[0];S.push({id:q.x.id,dur:2.2,scene:q.x.scene,reads:[brief(q.r)]});S.push({...ocean,dur:2.3,caption:[ocean.caption[0],ocean.caption[1],ocean.caption[2].replace(/^Approximately ([\d,]+ km).*$/,'≈$1 apart · Physical cable route unknown')]})}
+  else if(all.length){let q1=all[0],q2=all.at(-1);if(q1===q2)S.push({id:q1.x.id,dur:4.5,scene:q1.x.scene,reads:[brief(q1.r)]});else if(q1.x.id===q2.x.id)S.push({id:q1.x.id,dur:4.5,scene:q1.x.scene,reads:[brief(q1.r),brief(q2.r)]});else{S.push({id:q1.x.id,dur:2.2,scene:q1.x.scene,reads:[brief(q1.r)]});S.push({id:q2.x.id,dur:2.3,scene:q2.x.scene,reads:[brief(q2.r)]})}}
+  let camp=full.find(x=>x.id.startsWith('08')&&!x.rev),aisle=full.find(x=>x.id==='C'&&!x.rev),dn=clean(a.hops.at(-1).holder)||a.name
+  S.push({id:camp.id,dur:1.1,scene:camp.scene,reads:[{...(camp.reads[0]||aisle.reads[0]),label:'Destination',main:dn,ms:'',detail:'',place:(p=>p?p.name+' · Estimated':'')(a.hops.at(-1).place),silent:null,scene:camp.scene}]})
+  S.push({id:'10',dur:.9,scene:'Network port',reads:[],caption:['Illustrated return','The reply travels back','Actual return path unknown'],capFrom:.492,reply:true})
+  let back=S.filter(x=>!x.globe&&!x.home&&x.id!=='10').reverse();for(let b of back)S.push({id:b.id,dur:2.2/back.length,scene:b.scene,reads:[],rev:true,caption:['Illustrated return','The reply travels back','Actual return path unknown']})
+  S.push({...full.find(x=>x.ret),dur:.9});S.push({...full.at(-1),dur:2.4})}
+ let t=0;for(let s of S){s.t0=t;t+=s.dur}
+ let inferredOceanSpan=F.model.groups.find(g=>g.span&&g.span.sea!=='Long-haul')       // estimated geography from place clues, never a measured cable
+ return {...F,shots:S,dur:t,short:true,hook:!O.ok?'How far did\nthe trace get?':N>=30?N+' hops.\nOne destination.':inferredOceanSpan?'Across an ocean.\nIn milliseconds.':'How long to\n'+a.name+' and back?'}
+}
+// every sound-relevant moment of the resolved timeline, in film seconds
+function timeline(){let E=[],S=CUT.shots,gs=CUT.short?1.85:1;const ev=(t,type,x={})=>E.push({t:+t.toFixed(3),type,...x})
+ for(let s of S){ev(s.t0,'shot_start',{plate:s.id,scene:s.scene,duration:+s.dur.toFixed(3),kind:s.globe?'globe':s.result?'result':s.ret?'origin_return':s.rev?'return':s.reply?'port':s.home?'origin':s.end?'trace_end':'outbound'})
+  if(s.globe){ev(s.t0+.5/gs,'route_draw_start');ev(s.t0+1.75/gs,'route_draw_end');ev(s.t0+1.75/gs,'approach_start')}
+  else if(s.result)ev(s.t0+.13*s.dur,'result_appears',{answered:CUT.out.ok})
+  else if(s.ret){ev(s.t0,'amber_enters_origin');ev(s.t0+.84*s.dur,'origin_relight')}
+  else if(s.rev)ev(s.t0+.08*s.dur,'amber_pass')
+  else if(s.reply){ev(s.t0,'cyan_enters_port');ev(s.t0+.42*s.dur,'port_contact');ev(s.t0+.492*s.dur,'amber_return_start')}
+  else if(s.end){let nr=s.reads.length,u0=nr>1?(nr-1)/nr:.45;ev(s.t0+.04*s.dur,'cyan_pulse_start');ev(s.t0+(u0-.1)*s.dur,'cyan_fade_start');ev(s.t0+(u0+.04)*s.dur,'silence_start')}
+  else if(s.home)ev(s.t0+.3*s.dur,'cyan_departure')
+  else{ev(s.t0+.06*s.dur,'cyan_pulse_start');ev(s.t0+.95*s.dur,'cyan_pulse_end')}
+  if(s.reads)s.reads.forEach((r,k)=>r.hop&&ev(s.t0+s.dur*k/s.reads.length,'readout',{hop:r.hop.n,rtt_ms:r.hop.ms??null}))}
+ return {build:BUILD,domain:route.name,edit:CUT.short?'short-15s':'full',answered:CUT.out.ok,duration:+CUT.dur.toFixed(3),origin:CUT.origin.type,events:E.sort((a,b)=>a.t-b.t)}}
+// ---------- WebGL ----------
+const cv=$('gl'),gl=cv.getContext('webgl',{preserveDrawingBuffer:true,antialias:false,alpha:false,powerPreference:'high-performance'})
+const VS='attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}'
+const FS=`precision highp float;varying vec2 v;
+uniform sampler2D tA,dA,tB,dB,mA,mB,rm;uniform vec3 mpA,mpB;uniform float clk,retOn;uniform float mixAB,zoomA,zoomB,dip,time,asp,imgAsp,grain,alpha,rad,pkOn,dimA,dimB,glint;
+uniform float ringK,shade;uniform vec4 plv;uniform vec2 panA,panB,par;uniform vec2 tp[12];uniform vec3 pcol;uniform vec4 pane[4];
+vec2 pq;
+vec2 fit(vec2 uv,float zoom,vec2 pan){vec2 s=asp>imgAsp?vec2(1.,imgAsp/asp):vec2(asp/imgAsp,1.);return (uv-.5)*s/zoom+.5+pan;}
+float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+vec3 plate(sampler2D t,sampler2D d,sampler2D mm,vec3 mp,vec2 uv,float zoom,vec2 pan,float dim){
+ vec2 q=fit(uv,zoom,pan);float z=texture2D(d,q).r;vec2 o=par*(z-.4);z=texture2D(d,q+o).r;o=par*(z-.4);q+=o;
+ // one restrained movement per scene, weighted by the artist's mask: mp = (mode, amplitude, hertz)
+ float mk=mp.x>0.?texture2D(mm,q).r:0.,ph=6.2831853*mp.z*clk;
+ if(mp.x==2.)q.x+=mp.y/1672.*mk*sin(ph+q.y*31.+q.x*17.);
+ if(mp.x==3.)q.y+=mp.y/941.*mk*sin(ph+q.x*90.);
+ vec3 c=texture2D(t,q).rgb;
+ if(mp.x==1.)c*=1.+mp.y*mk*sin(ph+q.x*38.+q.y*21.);
+ if(mp.x==4.)c*=1.+mp.y*mk*sin(ph+6.2831853*hash(floor(q*vec2(209.,118.))));
+ pq=q;
+ if(dim<.999){float f=1.;for(int i=0;i<4;i++){vec2 a=smoothstep(pane[i].xy-.0016,pane[i].xy+.0016,q)*(1.-smoothstep(pane[i].zw-.0016,pane[i].zw+.0016,q));f=min(f,mix(1.,plv[i],a.x*a.y));}
+  c=pow(pow(c,vec3(2.2))*f,vec3(1./2.2));}
+ return c;}
+void main(){vec3 a=plate(tA,dA,mA,mpA,v,zoomA,panA,dimA);vec2 qa=pq;vec3 b=mixAB>0.?plate(tB,dB,mB,mpB,v,zoomB,panB,dimB):a;vec3 col=mix(a,b,mixAB);
+ col*=1.-dip;
+ float vg=smoothstep(1.3,.4,length((v-.5)*vec2(min(asp,1.78)/1.78,1.)*1.7));col*=mix(.8,1.,vg);
+ {float sb=smoothstep(.48,0.,v.y)*.72*shade,st=smoothstep(.84,1.,v.y)*.6*shade;col=mix(col,vec3(.008,.016,.04),max(sb,st));}   // caption shading lives under the light, never over it
+ // one small light source: distance to the last stretch of its path, tapering continuously
+ if(pkOn>0.){vec2 px=vec2(asp,1.);float best=1e9,taper=0.;
+  for(int i=0;i<11;i++){vec2 p0=tp[i]*px,p1=tp[i+1]*px,pa=v*px-p0,ba=p1-p0;float h=clamp(dot(pa,ba)/max(dot(ba,ba),1e-9),0.,1.);float d=length(pa-ba*h);float w=1.-(float(i)+h)/11.;
+   float e=d/max(w,.08);if(e<best){best=e;taper=w;}}
+  float d0=length((v-tp[0])*px);
+  float core=exp(-d0*d0/(rad*rad))*1.5+exp(-best*best/(rad*rad*.36))*taper*.75;
+  float rim=exp(-d0*d0/(rad*rad*7.))*.55+exp(-best*best/(rad*rad*2.4))*taper*.3;
+  float spill=exp(-d0*d0/(rad*rad*44.));float lum=dot(col,vec3(.3,.6,.1));
+  float ring=exp(-d0*d0/(rad*rad*20.));
+  if(retOn>0.){float dpx=best*540.,band=smoothstep(2.5,4.5,dpx)*(1.-smoothstep(6.,10.,dpx));vec3 lin=pow(col,vec3(2.2))*(1.-.35*texture2D(rm,qa).r*band*pkOn);col=pow(lin,vec3(1./2.2));}   // amber return on the port: darken a thin band on the yellow fibre
+  else col*=1.-pkOn*ring*smoothstep(.12,.7,lum)*ringK;          // on bright surfaces, darken the surroundings so the source still reads
+  col*=1.+pkOn*spill*.3*(.4+lum);col+=pkOn*(pcol*rim*(1.+lum)+vec3(.96,1.,1.)*min(core,1.));
+  vec2 rp=vec2(tp[0].x,tp[0].y-rad*4.5);float rd=length((v-rp)*px*vec2(1.,.32));col+=pkOn*glint*pcol*exp(-rd*rd/(rad*rad*5.))*.1;}
+ col+=(hash(v*vec2(1913.,1087.)+time)-.5)*grain;
+ gl_FragColor=vec4(col,alpha);}`
+const GS=`precision highp float;varying vec2 v;uniform sampler2D day,night;uniform float asp,dist,time,grain;uniform vec2 shift;uniform mat3 R;uniform vec3 pts[16];uniform vec3 dstp;uniform float dstOn;uniform float npts;uniform vec3 sun;
+float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){vec2 uv=(v-.5-shift)*vec2(asp,1.);vec3 ro=vec3(0.,0.,dist),rd=normalize(vec3(uv*.62,-1.));
+ float b=dot(ro,rd),c=dot(ro,ro)-1.,h=b*b-c;vec3 col=vec3(.004,.008,.02);
+ vec2 g=floor(v*vec2(asp,1.)*420.);float st=hash(g);col+=step(.9982,st)*vec3(.8,.9,1.)*(.3+.7*hash(g+3.));
+ float closest=length(ro+rd*max(0.,-b));
+ if(h>0.){vec3 p=ro+rd*(-b-sqrt(h)),w=R*p;float lon=atan(-w.z,w.x),lat=asin(clamp(w.y,-1.,1.));vec2 q=vec2(lon/6.2831853+.5,lat/3.14159265+.5);
+  vec3 d=texture2D(day,q).rgb,n=texture2D(night,q).rgb;float df=smoothstep(-.12,.3,dot(w,sun));
+  float lights=smoothstep(.16,.75,max(n.r,max(n.g,n.b)));
+  col=mix(d*vec3(.05,.075,.14)+n*vec3(1.25,1.05,.8)*(.35+lights*1.9),d,df);
+  float fr=pow(1.-max(0.,dot(p,normalize(ro-p))),2.4);col+=vec3(.14,.4,.9)*fr*.6;
+  for(int i=0;i<15;i++){if(float(i)+1.5>npts)break;vec3 a=pts[i],bb=pts[i+1],nn=normalize(cross(a,bb));float dd=abs(dot(w,nn));
+   float inside=step(0.,dot(cross(a,w),nn))*step(0.,dot(cross(w,bb),nn));col+=vec3(.35,.95,1.)*exp(-dd*dd/1.2e-6/(dist*dist))*inside*.9;}
+  float d0=length(w-pts[0]);col+=vec3(.25,.92,1.)*exp(-d0*d0/3.4e-5/(dist*dist))*.9+vec3(1.)*exp(-d0*d0/7e-6/(dist*dist));
+  float d1=length(w-dstp);col+=vec3(1.,.93,.8)*exp(-d1*d1/1.2e-5/(dist*dist))*dstOn;
+ }else col+=vec3(.12,.36,.85)*exp(-(closest-1.)*15.)*.5;
+ col+=(hash(v*vec2(1913.,1087.)+time)-.5)*grain;gl_FragColor=vec4(col,1.);}`
+function prog(fs){const sh=(t,s)=>{let o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o}
+ let p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,VS));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);let u={};return {p,U:n=>u[n]??=gl.getUniformLocation(p,n)}}
+let P1,P2,glOK=!!gl
+if(glOK)try{P1=prog(FS);P2=prog(GS);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0)}catch(e){glOK=false;console.error(e)}
+const TEX={},loading={}
+function tex(img,repeat){let t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img)
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,repeat?gl.REPEAT:gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);return t}
+const image=src=>new Promise((ok,no)=>{let i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('image '+src));i.src=src})
+function need(id){if(!glOK)return Promise.resolve();return loading[id]??=(async()=>{if(id==='G'){let [d,n]=await Promise.all([image(PL.globe.day),image(PL.globe.night)]);TEX.G={t:tex(d,true),d:tex(n,true)}}
+ else{let s=shotOf[id],[c,d,m,r]=await Promise.all([image('plates/'+s.color),image('plates/'+s.depth),s.motion&&MOTION?image('plates/'+s.motion.mask).catch(()=>null):null,s.returnMask?image('plates/'+s.returnMask).catch(()=>null):null]);TEX[id]={t:tex(c),d:tex(d),m:m&&tex(m),r:r&&tex(r)}}})()}
+const MOTION=!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)
+const mpOf=x=>{let m=x&&shotOf[x.id]&&shotOf[x.id].motion;if(!m||!MOTION||tier==='low'||!TEX[x.id]?.m)return [0,0,0];let mode=/drift/.test(m.mode)?2:/ripple/.test(m.mode)?3:/LED/.test(m.mode)?4:1;return [mode,m.amplitude,m.hz]}
+// ---------- pulse paths ----------
+function poly(pts){let P=pts.map(p=>[p[0]/IW,p[1]/IH]),L=[0];for(let i=1;i<P.length;i++)L.push(L[i-1]+Math.hypot((P[i][0]-P[i-1][0])*IW/IH,P[i][1]-P[i-1][1]));return {P,L,len:L.at(-1)}}
+function along(pl,d){d=Math.min(pl.len,Math.max(0,d));let i=1;while(i<pl.L.length-1&&pl.L[i]<d)i++;let k=(d-pl.L[i-1])/Math.max(1e-9,pl.L[i]-pl.L[i-1]);return [mx(pl.P[i-1][0],pl.P[i][0],k),mx(pl.P[i-1][1],pl.P[i][1],k)]}
+const GUIDE={};for(let s of PL.shots)GUIDE[s.id]={go:s.pulseGuide&&poly(s.pulseGuide),out:s.outGuide&&poly(s.outGuide),ret:s.returnGuide&&poly(s.returnGuide)}
+const FAR={B:1,C:1,'04':1,'06':1,'08-fins':1,'08-court':1,'08-piers':1}
+// where the light is in shot s at local progress u (0..1): {pl, d, amber, on, far}
+function pulseAt(s,u){let G=GUIDE[s.id];if(s.globe||s.result||!G)return null
+ if(s.rev){let pl=G.out&&u<.5?G.out:G.go,k=G.out?sm(u<.5?u/.5:(u-.5)/.5):sm(u);return {pl,d:pl.len*(1-k),amber:true,on:sat(u/.08)*(1-sat((u-.92)/.08)),far:FAR[s.id]?1-k:0}}
+ if(s.ret){let pl=G.ret,k=sm(u/.82);return {pl,d:pl.len*k,amber:true,on:u<.86?1:1-sat((u-.86)/.06),far:0}}
+ if(s.reply){if(u<.42)return {pl:G.go,d:G.go.len*sm(u/.42),amber:false,on:1,far:0};if(u<.492)return {pl:G.go,d:G.go.len,amber:false,on:1-sat((u-.42)/.03),far:0};return {pl:G.ret,d:G.ret.len*sm((u-.492)/.48)*.92,amber:true,on:sat((u-.492)/.03),far:0}}
+ if(s.end){let nr=s.reads.length,u0=nr>1?(nr-1)/nr:.45,k=sm(u/u0)*.62;return {pl:G.go,d:G.go.len*k,amber:false,on:sat(u/.04)*(1-sat((u-(u0-.1))/.14)),far:FAR[s.id]?k:0}}
+ if(G.out){if(u<.5)return {pl:G.go,d:G.go.len*sm(u/.5),amber:false,on:1-sat((u-.44)/.05),far:0};return {pl:G.out,d:G.out.len*sm((u-.5)/.46),amber:false,on:sat((u-.52)/.05),far:0}}
+ let lead=s.home?.3:.06,k=sm((u-lead)/(.97-lead));return {pl:G.go,d:G.go.len*k,amber:false,on:sat((u-lead)/.05)*(1-sat((u-.95)/.05)),far:FAR[s.id]?k:0}}
+// ---------- state ----------
+let route=null,CUT=null,clock=0,run=false,landing=true,last=0,avg=0,tier='high',slow=0,rec=null,recCtx=null,cur={},bookmarks={},ready=false
+try{bookmarks=JSON.parse(localStorage.tt3||'{}')}catch{}
+const DX=.26
+const UPPER=new Set(['A-eu','O-neutral','B','06','08-fins','08-court','08-piers','10'])        // portrait caption sits high on these plates, low on the rest
+const PUSH={'O-neutral':.03,'O-work':.04,'O-dc':.02}
+const PPAN={'A-metro':.018},PTARGET={'A-jp':.84}
+function panFor(s,zoom,asp){if(asp<1&&PPAN[s.id])return PPAN[s.id];if(asp<1&&PTARGET[s.id]){let x=Math.max(...GUIDE[s.id].go.P.map(p=>p[0])),sx=asp/(IW/IH);return Math.max(-.2,Math.min(.2,x-.5-(PTARGET[s.id]-.5)*sx/zoom))}if(asp>=1||s.id!=='04')return 0;let G=GUIDE['04'].go,x=Math.max(...G.P.map(p=>p[0])),sx=asp/(IW/IH);return Math.max(-.2,Math.min(.2,x-.5-(.82-.5)*sx/zoom))}
+function camOf(s,u){if(s.home&&PUSH[s.id]){let k=PUSH[s.id];return [1.035+(s.result?k:k*sm(u)),0,0]}if(s.result)return [1.08,0,.004];if(s.rev)return [1.075-.03*sm(u),0,0];let e=s.id==='B'?Math.pow(sm(u),1.35):sm(u),push=s.id==='10'?.03:s.id.startsWith('08')?.075:s.id==='B'?.06:.045;return [1.035+push*e,0,s.home?mx(.012,.004,e):0]}
+function mat(lat,lon){let cl=Math.cos(lat*RAD),sl=Math.sin(lat*RAD),co=Math.cos(lon*RAD),so=Math.sin(lon*RAD)
+ let f=[cl*co,sl,-cl*so],e=[-so,0,-co],n=[-sl*co,cl,sl*so];return new Float32Array([e[0],e[1],e[2],n[0],n[1],n[2],f[0],f[1],f[2]])}
+const unit=p=>[Math.cos(p.lat*RAD)*Math.cos(p.lon*RAD),Math.sin(p.lat*RAD),-Math.cos(p.lat*RAD)*Math.sin(p.lon*RAD)]
+function size(){let w=innerWidth,h=innerHeight,pr=Math.min(devicePixelRatio||1,tier==='high'?2:tier==='medium'?1.5:1);if(rec){cv.width=720*RS;cv.height=1280*RS}else{cv.width=Math.round(w*pr);cv.height=Math.round(h*pr)}}
+function paint(t){
+ clock=t;let S=CUT.shots,i=S.findIndex(s=>t<s.t0+s.dur);if(i<0)i=S.length-1;let s=S[i],nx=S[i+1],u=sat((t-s.t0)/s.dur),dx=s.globe?.7:s.id==='B'?.2:DX,m=nx&&nx.id!==s.id?sm((t-(s.t0+s.dur-dx))/dx):0
+ let W=cv.width,H=cv.height,asp=W/H,portrait=asp<1,pk=pulseAt(s,u);cur={shot:s,i,u,pk:null}
+ if(glOK){gl.viewport(0,0,W,H);gl.disable(gl.BLEND)
+  const drawGlobe=()=>{let G=TEX.G;if(!G)return;gl.useProgram(P2.p);let tg=t*(CUT.short?1.85:1),U=P2.U,e=sm((tg-1.75)/1.1),draw=sat((tg-.5)/1.25),pl=CUT.model.places,o=pl[0]||{lat:33,lon:-97},dst=pl.at(-1)||o
+   // look at the whole route when it fits on one hemisphere; otherwise follow the line as it draws, then return to the origin for the approach
+   let sep=kmBetween(o,dst)/111.2,fit=sep<120,f=(fit?.5:landing?.5:mx(.08,.82,sm(draw)))*(1-e),dl=((dst.lon-o.lon+540)%360)-180,midLat=mx(o.lat,dst.lat,f),midLon=o.lon+dl*f
+   let far=portrait?Math.sqrt(1+1/Math.pow(.282*asp,2)):3.5
+   gl.uniform1f(U('asp'),asp);gl.uniform1f(U('dist'),mx(far,portrait?2.3:1.75,e));gl.uniform1f(U('time'),t%7);gl.uniform1f(U('grain'),.035)
+   gl.uniform2f(U('shift'),landing&&!portrait?.2*(1-sm(t/1.6)):0,portrait?(CUT.short?.16:.11)*(1-e):0);gl.uniformMatrix3fv(U('R'),false,mat(midLat,midLon))
+   let pts=new Float32Array(48),key=pl.length<=5?pl:[pl[0],...pl.slice(1,-1).filter((_,k,a)=>k%Math.ceil(a.length/3)===0).slice(0,3),pl.at(-1)],V=key.map(unit),curve=[]
+   if(V.length<2)curve=V;else{let per=Math.max(1,Math.floor(15/(V.length-1)));for(let k=0;k<V.length-1;k++){let a=V[Math.max(0,k-1)],b=V[k],c=V[k+1],d=V[Math.min(V.length-1,k+2)]
+    for(let q=0;q<per;q++){let x=q/per,v=[0,1,2].map(j=>.5*((2*b[j])+(-a[j]+c[j])*x+(2*a[j]-5*b[j]+4*c[j]-d[j])*x*x+(-a[j]+3*b[j]-3*c[j]+d[j])*x*x*x)),L=Math.hypot(...v);curve.push(v.map(z=>z/L))}}curve.push(V.at(-1))}
+   let n=landing?Math.min(16,curve.length):Math.min(16,curve.length,1+Math.floor(draw*(curve.length-1)+.001));curve.slice(0,16).forEach((v,k)=>pts.set(v,k*3))
+   {let dv=unit(dst);gl.uniform3f(U('dstp'),dv[0],dv[1],dv[2]);gl.uniform1f(U('dstOn'),pl.length>1?(landing?1:sat((draw-.9)/.1)):0)}
+   gl.uniform3fv(U('pts[0]'),pts);gl.uniform1f(U('npts'),n);let sv=unit({lat:-mx(o.lat,dst.lat,.5)*.3,lon:o.lon+dl*.5+172});gl.uniform3f(U('sun'),sv[0],sv[1],sv[2])
+   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,G.t);gl.uniform1i(U('day'),0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,G.d);gl.uniform1i(U('night'),1);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
+  const drawPlate=(a,b,mixv,alpha)=>{let A=TEX[a.id],B=b&&TEX[b.id];if(!A)return;gl.useProgram(P1.p);let U=P1.U,ua=a===s?u:0,ca=camOf(a,ua),cb=b?camOf(b,0):ca
+   gl.uniform1f(U('asp'),asp);gl.uniform1f(U('imgAsp'),IW/IH);gl.uniform1f(U('time'),t%7);gl.uniform1f(U('grain'),tier==='low'?0:.04);gl.uniform1f(U('alpha'),alpha)
+   ca=[ca[0],ca[1]+panFor(a,ca[0],asp),ca[2]];cb=[cb[0],cb[1]+(b?panFor(b,cb[0],asp):0),cb[2]]
+   gl.uniform1f(U('shade'),landing?0:1);
+   gl.uniform1f(U('zoomA'),ca[0]);gl.uniform2f(U('panA'),ca[1],ca[2]);gl.uniform1f(U('zoomB'),cb[0]);gl.uniform2f(U('panB'),cb[1],cb[2]);gl.uniform1f(U('mixAB'),B?mixv:0);gl.uniform1f(U('dip'),B?Math.sin(Math.PI*mixv)*.1:0)
+   gl.uniform2f(U('par'),.0012*(ua-.5)*2,.0005*Math.sin(ua*3.1))
+   // window panes on the home plate: dim before departure, relit when the reply lands
+   const dimOf=(x,ux)=>{if(!x.home)return 1;let L=LIT[x.id]||[.3,.24];return x.ret?mx(L[0],1,sm((ux-.84)/(L[1]/x.dur))):x.dim===1?1:L[0]}
+   gl.uniform1f(U('dimA'),a.home?Math.min(.99,dimOf(a,ua)):1);gl.uniform1f(U('dimB'),b&&b.home?Math.min(.99,dimOf(b,0)):1)
+   {let h=a.home?a:b&&b.home?b:null,uh=h===a?ua:0,lv=[1,1,1,1];if(h){let L=LIT[h.id]||[.3,.24],dl=h.id==='O-work'?[.16,0,.08,.16]:[0,0,0,0];lv=dl.map(d=>h.ret?mx(L[0],1,sm((uh-.84-d/h.dur)/(L[1]/h.dur))):h.dim===1?1:L[0])
+     if(h.id==='O-dc'&&h.ret){let ts=(uh-.84)*h.dur;if(ts>.24&&ts<.31)lv[0]*=.55;if(ts>.36&&ts<.42)lv[2]*=.6}}gl.uniform4f(U('plv'),lv[0],lv[1],lv[2],lv[3])}
+   let pn=new Float32Array(16),hs=a.home?a:b&&b.home?b:null;if(hs)shotOf[hs.id].panesXYXY.slice(0,4).forEach((r,k)=>pn.set([r[0]/IW,1-r[3]/IH,r[2]/IW,1-r[1]/IH],k*4));gl.uniform4fv(U('pane[0]'),pn)
+   let on=0;if(pk&&a===s){let sx=asp>IW/IH?1:asp/(IW/IH),sy=asp>IW/IH?(IW/IH)/asp:1,tp=new Float32Array(24),trail=a.id==='10'?.085:a.rev&&a.id.startsWith('08')?.043:.036
+    const toScreen=q=>[(q[0]-.5-ca[1])*ca[0]/sx+.5,((1-q[1])-.5-ca[2])*ca[0]/sy+.5]
+    for(let k=0;k<12;k++){let q=toScreen(along(pk.pl,pk.d-trail*k/11));tp[k*2]=q[0];tp[k*2+1]=q[1]}
+    gl.uniform2fv(U('tp[0]'),tp);on=pk.on*(1-mixv);let c=pk.amber?[1,.565,.18]:[.21,.9,1];gl.uniform3f(U('pcol'),c[0],c[1],c[2])
+    {let camp=a.rev&&a.id.startsWith('08');gl.uniform1f(U('ringK'),camp?.3:.62);gl.uniform1f(U('rad'),mx(.0064,.0046,pk.far)*(a.id==='10'?2.1:camp?1.25:1)*(portrait?.72:1)*ca[0])};gl.uniform1f(U('glint'),a.id==='B'||a.id==='04'||a.id==='06'?1:0);cur.pk={x:tp[0],y:1-tp[1],color:pk.amber?'amber':'cyan',on}}
+   gl.uniform1f(U('pkOn'),on);gl.uniform1f(U('clk'),t);let ma=mpOf(a),mb=mpOf(b);gl.uniform3f(U('mpA'),ma[0],ma[1],ma[2]);gl.uniform3f(U('mpB'),mb[0],mb[1],mb[2])
+   gl.uniform1f(U('retOn'),a.reply&&pk&&pk.amber&&A.r?1:0)
+   ;[['tA',A.t],['dA',A.d],['tB',(B||A).t],['dB',(B||A).d],['mA',A.m||A.d],['mB',(B&&B.m)||A.d],['rm',A.r||A.d]].forEach(([nm,tx],k)=>{gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,tx);gl.uniform1i(U(nm),k)});gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
+  if(s.globe){drawGlobe();if(m>0&&nx){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);drawPlate(nx,null,0,m);gl.disable(gl.BLEND)}}
+  else drawPlate(s,m>0?nx:null,m,1)
+ }
+ // ---------- type ----------
+ let rd=null,shown=m>.5&&nx?nx:s,us=shown===s?u:0;cur.shown=shown
+ if(shown.reads&&shown.reads.length){let k=Math.min(shown.reads.length-1,Math.floor(us*shown.reads.length));rd=shown.reads[k]}
+ else if(shown.caption&&!(shown.capFrom&&us<shown.capFrom))rd={label:shown.caption[0],main:shown.caption[1],ms:'',detail:shown.caption[2],place:'',chips:shown.chips||[3],scene:shown.scene}
+ let res=!!shown.result;cur.read=rd;cur.hop=rd?.hop||null
+ $('result').classList.toggle('low',shown.id==='O-dc');$('result').classList.toggle('neu',shown.id==='O-neutral');$('read').hidden=landing||!rd||res;$('result').hidden=landing||!res;$('acts').hidden=landing||!res||!!rec
+ $('read').classList.toggle('upper',portrait&&(UPPER.has(shown.id)||!!shown.rev));$('read').classList.toggle('wk',portrait&&shown.id==='O-work'&&!shown.rev&&!shown.ret);$('read').classList.toggle('narrow',portrait&&shown.id==='04')
+ if(rd){let nr=shown.reads?.length||1,f=(us*nr)%1,lastOne=us*nr>=nr-1,first=us*nr<1,fade=Math.min(first?1:sat(f/.09),lastOne?1:sat((1-f)/.07))
+  $('read').style.opacity=m>0?((s.rev||s.capFrom)&&nx.rev?1:Math.abs(m-.5)*2):Math.min(fade,sat((t-s.t0)/.25+(s.globe?0:1)))*(shown.ret?1-sat((us-.8)/.1):1)*(shown.capFrom?sat((us-shown.capFrom)*shown.dur/.12):1)
+  cur.ropa=+$('read').style.opacity;$('rlabel').textContent=lab(rd.label);$('rscene').textContent='Illustrated scene · '+(rd.scene||shown.scene);$('rhop').textContent=rd.main;$('rms').textContent=rd.ms
+  $('rdetail').textContent=rd.detail+(rd.after?'  ·  '+rd.after:'');$('rsil').textContent=rd.silent?rd.silent.replace('No reply','No replies'):'';$('rplace').textContent=rd.place||''}
+ if(res){let O=CUT.out,E=endText();$('rk').textContent=O.kicker;$('big').textContent=O.big;$('rsub').textContent=E[0];$('rsrc').textContent=E[1]+'\n'+E[2];$('result').style.opacity=sat((u-.13)/.25);$('acts').style.opacity=sat((u-.4)/.3)}
+ let lit=landing?[3]:res?[0,3]:rd?rd.chips:s.globe&&CUT.model.places.length>1&&t>.5?[2,3]:[3];[...$('legend').children].forEach((e,k)=>e.classList.toggle('lit',lit.includes(k)));cur.lit=lit
+ $('shade').classList.toggle('film',!landing&&!s.globe);$('launch').hidden=!landing;$('scrub').value=t;for(let id of ['scrub','playb','exit'])$(id).hidden=landing||!!rec||res
+ $('note').textContent=rec?'Recording · '+Math.floor(t)+' / '+Math.round(CUT.dur)+' s · keep this tab visible':landing?'Scenery and timing are illustrated · '+(measuring?'Measurement by Globalping':!picked?'Measurements by Globalping and RIPE Atlas':route.fresh?'Measurement by Globalping':'Recorded measurement by '+(route.provider||'RIPE Atlas')):'Illustrated scenery and timing';$('note').style.cursor=rec?'':'pointer'
+ if(rec)capture(rd,res)
+}
+const lab=l=>route.rttKind==='average'?l.replace(/^Measured RTT/,'Measured RTT · average'):l
+function shortSource(){let p=route.probe||(/probe (\d+)/i.exec(route.source)||[])[1],d=/(\d{4})-(\d\d)-(\d\d)/.exec(route.source);if(route.provider==='Globalping')return 'Globalping · '+route.probe+(d?' · '+(+d[3])+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d[2]-1]+' '+d[1]:'');return 'RIPE Atlas'+(p?' · Probe '+p:'')+(d?' · '+(+d[3])+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d[2]-1]+' '+d[1]:'')}
+function endText(){let O=CUT.out,G=CUT.model.groups,acc=G.find(g=>g.role==='access'&&g.key!=='?'),f=route.hops.at(-1),dn=clean(f.holder)||route.name
+ return O.ok?['A round trip to '+dn+'.',route.hops.length+' hops'+(acc?' · '+acc.name+' → '+dn:''),(route.fresh?O.line+' · ':'')+route.source+' · '+(route.fresh?'Not your own connection, and not a page load':'Traceroute timing, not a page load')]:[O.sub+(O.sub2?'\n'+O.sub2:''),O.line,route.source+' · '+O.note]}
+// ---------- controls ----------
+function select(a){route=a;CUT=shortMode?cutShort(a):cut(a);$('scrub').max=CUT.dur;$('source').textContent=a.source+' · '+a.hops.length+' hops';$('target').value=a.name;$('save').hidden=true
+ ready=false;let ids=[...new Set(CUT.shots.map(s=>s.id))];return Promise.all(ids.map(need)).then(()=>{ready=true;if(!run)paint(clock)})}
+function pause(){run=false;$('playb').textContent='Play';soundStop()}
+function play(){if(run)return;landing=false;if(clock>=CUT.dur)clock=0;last=performance.now();run=true;$('playb').textContent='Pause';paint(clock);if(sndOn&&!AC)soundInit();soundStart()}
+function seek(x){if(rec)return;pause();landing=false;paint(Math.min(CUT.dur,Math.max(0,+x||0)))}
+function reset(){pause();landing=true;paint(0)}
+function frame(now){if(run&&now>last){let d=now-last;last=now;if(d<500){avg=avg?.93*avg+.07*d:d;if(avg>42){if(++slow>70){slow=0;avg=0;tier=tier==='high'?'medium':'low';size()}}else slow=Math.max(0,slow-1)}
+  paint(Math.min(CUT.dur,clock+d/1000));if(clock>=CUT.dur){pause();if(rec){rec.stop()}
+   if(route.measurement&&!CUT.short){bookmarks[route.name]=route.source+(CUT.out.ok?'':' · No destination reply');try{localStorage.tt3=JSON.stringify(bookmarks)}catch{}}}}
+ requestAnimationFrame(frame)}
+const FAKE={stop(){}}
+window.__tt={reel:(t,hd)=>{if(rec!==FAKE||(hd?1.5:1)!==RS){rec=FAKE;reelSize(!!hd);recCtx=reelCv.getContext('2d');size()}run=false;landing=false;paint(Math.min(CUT.dur,t));return reelCv.toDataURL('image/jpeg',.9)},reelEnd:()=>{rec=null;reelSize(false);size();paint(clock)},setOrigin:v=>{pref=v;return select(route)},cues:()=>soundCues(),mixWav:()=>wavOf(soundMix()),soundWav:n=>wavOf(sound(n)),settle:v=>{SETTLE=v},loadAssets:()=>loadAssets(),assets:()=>Object.keys(EXT).map(n=>[n,!!USE[n],EXT[n].length/SR]),useAsset:(n,on)=>{USE[n]=!!on;for(let k in ABUF)if(k===n)delete ABUF[k]},master:v=>{MASTER_DB=v;if(master)master.gain.value=Math.pow(10,v/20)},soundSpec:()=>SPEC,soundLive:()=>({on:sndOn,ctx:AC?AC.state:null,sources:live.length}),short:b=>{shortMode=!!b;recut();paint(0)},timeline,outcome:()=>CUT.out,live:(d,n)=>liveRoute(d,n,()=>{}),use:a=>select(a),seek,play,pause,ready:()=>ready,select:n=>select(ROUTES.find(r=>r.name===n)),state:()=>({build:BUILD,scene:cur.shot?.scene,shot:cur.shot?.id,time:clock,duration:CUT.dur,playing:run,pulse:cur.pk,currentHop:cur.hop?.n??null,hopText:cur.hop?hopLine(cur.hop):null,
+ readout:cur.read?[cur.read.label,cur.read.main,cur.read.ms,cur.read.detail,cur.read.place]:null,visibleConfidenceChips:[...$('legend').children].map(x=>x.textContent),litChips:(cur.lit||[]).filter(k=>k>=0).map(k=>$('legend').children[k].textContent),
+ qualityTier:glOK?tier:'none',averageFrameMs:avg,domain:route.name,origin:CUT.origin,shots:CUT.shots.map(s=>[s.id,s.t0,s.dur]),campus:CUT.campus})}
+$('scrub').oninput=e=>seek(e.target.value);$('playb').onclick=()=>run?pause():play();$('replay').onclick=()=>{clock=0;play()};$('again').onclick=$('exit').onclick=reset
+for(let a of ROUTES){let b=document.createElement('button');b.type='button';b.textContent=a.name;b.onclick=()=>{lookupSeq++;offer=null;picked=true;showReady(false);$('source').textContent='';select(a);reset()};$('choices').append(b)}
+// ---------- live lookup: a public RIPE Atlas traceroute to the site, named with public records ----------
+const AT='https://atlas.ripe.net/api/v2/',ST='https://stat.ripe.net/data/'
+const getJ=async(u,ms=14000)=>{let c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{let r=await fetch(u,{signal:c.signal});if(!r.ok)throw new Error('http '+r.status);return await r.json()}finally{clearTimeout(t)}}
+const priv=ip=>/^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|169\.254\.)/.test(ip)
+const baseOf=h=>h?h.toLowerCase().replace(/\.$/,'').split('.').slice(-2).join('.'):''
+async function liveRoute(domain,near,say){
+ say('Looking for public measurements to '+domain+'…')
+ let ms=[],fields='&type=traceroute&status=2&af=4&is_public=true&page_size=40&fields=id,participant_count'
+ for(let t of [domain,domain.startsWith('www.')?domain.slice(4):'www.'+domain]){ms=(await getJ(AT+'measurements/?target='+encodeURIComponent(t)+fields)).results||[];if(ms.length)break}
+ if(!ms.length)throw new Error('no-measurement')
+ let results=[],msm=null
+ if(near){try{say('Finding a public probe near you…')
+   let ip=(await getJ(ST+'whats-my-ip/data.json')).data.ip,geo=(await getJ(ST+'maxmind-geo-lite/data.json?resource='+ip)).data.located_resources[0].locations[0]
+   let pr=(await getJ(AT+'probes/?radius='+geo.latitude+','+geo.longitude+':250&status=1&page_size=60&fields=id')).results||[]
+   if(pr.length){let big=[...ms].sort((x,y)=>y.participant_count-x.participant_count)[0],r=await getJ(AT+'measurements/'+big.id+'/latest/?format=json&probe_ids='+pr.map(x=>x.id).join(','),20000);if(Array.isArray(r)&&r.length){results=r;msm=big.id}}
+  }catch(e){}}
+ if(!results.length){say('Reading the latest public trace…')
+  for(let m of [...ms].sort((x,y)=>x.participant_count-y.participant_count).slice(0,3)){try{let r=await getJ(AT+'measurements/'+m.id+'/latest/?format=json',22000);if(Array.isArray(r)&&r.length){results=r;msm=m.id;break}}catch(e){}}}
+ const parse=r=>{let hops=(r.result||[]).map(h=>{let rep=(h.result||[]).filter(x=>x.from),t=rep.map(x=>x.rtt).filter(x=>x>0);return rep.length?{n:h.hop,ip:rep[0].from,ms:t.length?Math.min(...t):null}:{n:h.hop,ip:null,ms:null}});while(hops.length&&!hops.at(-1).ip)hops.pop();return hops}
+ let best=null;for(let r of results){if(!Array.isArray(r.result))continue;let hops=parse(r);if(hops.length<3)continue;let reached=hops.at(-1).ip===r.dst_addr,score=(reached?1000:0)+hops.filter(h=>h.ip).length;if(!best||score>best.score)best={r,hops,reached,score}}
+ if(!best)throw new Error('no-trace')
+ say('Naming the networks along the way…')
+ let ips=[...new Set(best.hops.filter(h=>h.ip&&!priv(h.ip)&&!h.ip.includes(':')).map(h=>h.ip))],info={}
+ await Promise.all(ips.map(async ip=>{let o={};try{let d=(await getJ(ST+'prefix-overview/data.json?resource='+ip)).data,a=d.asns&&d.asns[0];if(a){o.asn=String(a.asn);o.holder=a.holder||''}}catch(e){}
+  try{let d=await getJ('https://dns.google/resolve?type=PTR&name='+ip.split('.').reverse().join('.')+'.in-addr.arpa'),x=(d.Answer||[]).find(x=>x.type===12);if(x)o.host=x.data.replace(/\.$/,'')}catch(e){}info[ip]=o}))
+ let last=best.hops.at(-1),li=info[last.ip]||{},end=best.reached?li.asn||'':'',db=baseOf(li.host)||baseOf(domain),dn=clean(li.holder)||domain
+ let hops=best.hops.map(h=>{let o=info[h.ip]||{},est=!!(h.ip&&o.host&&end&&baseOf(o.host)===db&&o.asn!==end)   // a destination-named router on someone else's prefix: operator is an estimate
+  return {n:h.n,ms:h.ms==null?null:+h.ms.toFixed(3),ip:h.ip,host:o.host||'',asn:est?'':o.asn||'',holder:est?dn:o.holder||'',est,blank:!h.ip,end}})
+ let pinfo={},origin=null;try{pinfo=await getJ(AT+'probes/'+best.r.prb_id+'/?fields=id,asn_v4,country_code,geometry,tags,is_anchor');let c=pinfo.geometry&&pinfo.geometry.coordinates;if(c)origin={name:'Probe area',lat:Math.round(c[1]),lon:Math.round(c[0]),reg:'?'}}catch(e){}
+ let when=new Date((best.r.timestamp||best.r.endtime||Date.now()/1000)*1000).toISOString().slice(0,10)
+ return {name:domain,live:true,source:'RIPE Atlas '+msm+' · Probe '+best.r.prb_id+(pinfo.country_code?' · '+pinfo.country_code:'')+' · '+when,measurement:msm,probe:best.r.prb_id,reached:best.reached,answered:hops.filter(h=>!h.blank).length,origin,hops,...(o=>({originType:o.type,originWhy:o.why}))(originOf((pinfo.tags||[]).map(t=>t.slug||t),pinfo.is_anchor))}
+}
+// ---------- fresh measurement: one MTR from one public Globalping probe; one film is always one measurement ----------
+const GP='https://api.globalping.io/v1/measurements'
+async function freshRoute(domain,near,say){
+ say('Finding a measurement probe…')
+ // where to measure from: the visitor's city only if they ask; otherwise the country their browser language names (nothing is sent to learn it)
+ let hint=((navigator.languages||[navigator.language||'']).map(l=>(/-([A-Za-z]{2})$/.exec(l)||[])[1]).find(Boolean)||'').toUpperCase(),tries=[{tags:['eyeball-network']},{}]
+ if(hint)tries=[{country:hint,tags:['eyeball-network']},{country:hint},...tries]
+ if(near){try{let ip=(await getJ(ST+'whats-my-ip/data.json')).data.ip,geo=(await getJ(ST+'maxmind-geo-lite/data.json?resource='+ip)).data.located_resources[0].locations[0],cc=geo.country,city=geo.city
+   tries=[...(city?[{country:cc,city,tags:['eyeball-network']},{country:cc,city}]:[]),{country:cc,tags:['eyeball-network']},{country:cc},{tags:['eyeball-network']},{}]}catch(e){}}
+ let id=null,m=null,res=null,ran=0,t0=Date.now(),lastErr='no-probe'
+ for(let loc of tries){if(ran>=3)break;let r;try{r=await fetch(GP,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'mtr',target:domain,limit:1,measurementOptions:{packets:3},...(Object.keys(loc).length?{locations:[loc]}:{})})})}catch(e){throw new Error('provider')}
+  if(r.status===429)throw new Error('limit');if(r.status===422)continue;if(r.status===400)throw new Error('target');if(!r.ok)throw new Error('provider');id=(await r.json()).id;ran++
+  let told=false,where='',t1=Date.now(),bad=false
+  for(;;){await new Promise(z=>setTimeout(z,650));try{m=await getJ(GP+'/'+id,9000)}catch(e){if(Date.now()-t1>34000){bad=true;lastErr='provider';break}continue}
+   let pr=m.results&&m.results[0]&&m.results[0].probe;if(pr&&!told){told=true;where=pr.city+', '+pr.country;let tg=pr.tags||[];say('Measuring the route from a public probe',(pr.city+', '+CN(pr.country)),(tg.includes('datacenter-network')?'Data-centre network':tg.includes('eyeball-network')?'Consumer access network':'Public probe')+' · Globalping')}
+   if(m.status!=='in-progress')break;let el=Date.now()-t1;if(el>34000){bad=true;lastErr='timeout';break}let all=Date.now()-t0;if(all>15000)say('Still measuring. You can cancel and watch a recorded journey instead.');else if(all>8000)say('Still measuring. Some networks take longer to respond.')}
+  res=!bad&&m.results&&m.results[0];if(res&&res.result&&res.result.status==='finished'&&Array.isArray(res.result.hops)&&res.result.hops.length)break
+  res=null;if(!bad)lastErr='failed';if(Date.now()-t0>45000)break;say('The first probe couldn’t complete the measurement. Trying another public probe…','Measuring your journey','')}
+ if(!res)throw new Error(lastErr)
+ let raw=res.result.hops.map((h,i)=>{let ok=!!h.resolvedAddress&&!(h.stats&&h.stats.rcv===0);return {n:i+1,ip:ok?h.resolvedAddress:null,ms:ok&&h.stats&&h.stats.avg!=null?+(+h.stats.avg).toFixed(3):null,host:ok&&h.resolvedHostname&&h.resolvedHostname!==h.resolvedAddress&&!/^_/.test(h.resolvedHostname)?h.resolvedHostname:'',asn:ok&&h.asn&&h.asn.length?String(h.asn[0]):''}})
+ let lastA=raw.filter(h=>h.ip).at(-1),dst=res.result.resolvedAddress,reached=!!(lastA&&dst&&lastA.ip===dst&&lastA.n===raw.length)
+ say('Naming the networks along the way…')
+ let ips=[...new Set(raw.filter(h=>h.ip&&!priv(h.ip)&&!h.ip.includes(':')).map(h=>h.ip))],info={}
+ for(let k=0;k<ips.length;k+=5)await Promise.all(ips.slice(k,k+5).map(async ip=>{try{let d=(await getJ(ST+'prefix-overview/data.json?resource='+ip)).data,a=d.asns&&d.asns[0];if(a)info[ip]={asn:String(a.asn),holder:a.holder||''}}catch(e){}}))
+ let names={},need=[...new Set(raw.filter(h=>h.ip&&!(info[h.ip]&&info[h.ip].holder)&&(h.asn||(info[h.ip]&&info[h.ip].asn))).map(h=>h.asn||info[h.ip].asn))]
+ for(let k=0;k<need.length;k+=4)await Promise.all(need.slice(k,k+4).map(async n=>{try{names[n]=(await getJ(ST+'as-overview/data.json?resource=AS'+n)).data.holder||''}catch(e){}}))
+ for(let h of raw){if(!h.ip)continue;let o=info[h.ip]||(info[h.ip]={}),n=o.asn||h.asn;if(n&&!o.holder&&names[n]){o.asn=n;o.holder=names[n]}}
+ let li=lastA&&info[lastA.ip]||{},end=reached?(li.asn||lastA.asn||''):'',db=baseOf(lastA&&lastA.host)||baseOf(domain),dn=clean(li.holder)||domain
+ let hops=raw.map(h=>{let o=info[h.ip]||{},asn=o.asn||h.asn||'',est=!!(h.ip&&h.host&&end&&baseOf(h.host)===db&&asn!==end);return {n:h.n,ms:h.ms,ip:h.ip,host:h.host,asn:est?'':asn,holder:est?dn:o.holder||(asn?'AS'+asn:''),est,blank:!h.ip,end}})
+ let pr=res.probe,tg=new Set(pr.tags||[]),dc=tg.has('datacenter-network'),ey=tg.has('eyeball-network'),when=new Date(m.updatedAt||m.createdAt||Date.now()),ds=when.toISOString().slice(0,10),hm=when.toISOString().slice(11,16)
+ return {name:domain,live:true,fresh:true,provider:'Globalping',rttKind:'average',method:'MTR',measurement:id,probe:pr.city,probeLine:pr.city+' · AS'+pr.asn,source:'Globalping · '+pr.city+', '+pr.country+' · AS'+pr.asn+' · '+ds+' '+hm+' UTC',reached,answered:hops.filter(h=>!h.blank).length,
+  origin:pr.latitude!=null?{name:pr.city,lat:Math.round(pr.latitude),lon:Math.round(pr.longitude),reg:'?'}:null,hops,originType:dc?'datacentre':'unknown',originWhy:dc?'Public probe on a data-centre network · Globalping':ey?'Public probe on a consumer access network · Globalping':'Public measurement probe · Globalping',probeKind:dc?'Data-centre probe':ey?'Access-network probe':'Public probe',where:pr.city+', '+pr.country}
+}
+let lookupSeq=0
+let measuring=false,picked=false,offer=null
+const CN=c=>{try{return new Intl.DisplayNames(['en'],{type:'region'}).of(c)||c}catch(e){return c}},DMY=d=>{let m=/(\d{4})-(\d\d)-(\d\d)(?: (\d\d:\d\d))?/.exec(d);return m?(+m[3])+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m[2]-1]+' '+m[1]+(m[4]?' · '+m[4]+' UTC':''):d}
+const busy=d=>{measuring=!!d;$('launch').classList.toggle('busy',measuring);$('meas').hidden=!measuring;if(d){$('mk').textContent='Measuring your journey';$('md').textContent=d;$('mst').textContent='';$('ms2').textContent=''}if(CUT)paint(clock)}
+const showReady=on=>{$('ready').hidden=!on;$('launch').classList.toggle('rdy',on)}
+$('mcancel').onclick=()=>{lookupSeq++;busy(null);$('start').disabled=false;$('source').textContent=''}
+$('again').onclick=()=>{offer=null;showReady(false);$('source').textContent='';$('target').focus();$('target').select()}
+$('dest').onsubmit=async e=>{e.preventDefault();let h=$('target').value.trim().toLowerCase().replace(/^[a-z]+:\/\//,'').replace(/^[^\/@]*@/,'').replace(/[\/?#].*$/,'').replace(/:\d+$/,'').replace(/\.$/,''),tok=++lookupSeq,note=m=>{if(tok===lookupSeq)$('source').textContent=m}
+ const say=(m,where,kind)=>{if(tok!==lookupSeq)return;$('mst').textContent=m;if(where)$('mk').textContent=where;if(kind!==undefined)$('ms2').textContent=kind}
+ showReady(false);offer=null;$('target').value=h
+ if(!/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(h)||/\.(local|localhost|internal|lan|home|corp|test|invalid|example|arpa)$/.test(h)){note('Enter a public website name, for example github.com.');return}
+ let a=null,rec=ROUTES.find(r=>r.name===h),saved=rec?' A recorded journey for this site is below.':' Try a recorded journey below.'
+ $('start').disabled=true;note('');busy(h)
+ try{
+  try{a=await freshRoute(h,$('near').checked,say)}
+  catch(err){if(tok!==lookupSeq)return;let why={limit:'Measurement limit reached. Please try again later.','no-probe':'No suitable measurement probe is available right now.',target:'That name could not be measured. Check the spelling.',timeout:'The measurement took too long.',failed:'The probes we tried could not complete a measurement to this site.'}[err.message]||'We couldn’t obtain a fresh measurement.'
+   if(err.message==='target'){note(why);return}
+   // an older recording is only ever offered, never played in place of the fresh measurement
+   let old=rec||null;if(!old){try{say('Checking for a recorded journey…');old=await liveRoute(h,false,()=>{})}catch(e2){}}
+   if(tok!==lookupSeq)return
+   if(!old){busy(null);note(why+' There is no recorded journey for this site yet. You can watch one of the recorded journeys below.');return}
+   offer=old;busy(null);$('rdyk').textContent='No fresh measurement';$('rdyd').textContent=h;$('rdyw').textContent=why;$('rdyb').textContent='';$('rdybl').textContent=''
+   $('rdy1').textContent='A recorded journey to '+h+' is available';$('rdy2').className='';$('rdy2').textContent=DMY(old.source)||'';$('rdy3').textContent='Recorded measurement by '+(old.provider||'RIPE Atlas');$('rdy4').textContent='A recording, not a live measurement';$('watch').textContent='Watch recorded journey →';$('again').textContent='Try again';showReady(true);return}
+ }finally{$('start').disabled=false;if(tok===lookupSeq&&measuring)busy(null)}
+ if(tok!==lookupSeq)return;picked=true;await select(a);if(tok!==lookupSeq)return
+ let O=CUT.out,[city,cc]=a.where.split(', ');$('rdyk').textContent='Journey ready · fresh measurement';$('rdyd').textContent=a.name;$('rdyw').textContent=city+', '+CN(cc)
+ $('rdyb').textContent=O.ok?'':O.silentAll?'0':String(O.lastA.n);$('rdybl').textContent=O.ok?'':O.silentAll?'Replies recorded':'Last responding hop'
+ $('rdy1').textContent=a.hops.length+' hop positions tested';$('rdy2').className=O.ok?'':'amber';$('rdy2').textContent=O.ok?'The destination replied.':O.silentAll?'No router replied.':'The destination did not reply.'
+ $('rdy3').textContent='Public probe · '+(a.probeKind==='Data-centre probe'?'Data-centre network':a.probeKind==='Access-network probe'?'Consumer access network':'Network type unknown');$('rdy4').textContent='Globalping · '+DMY(a.source)
+ $('watch').textContent='Watch journey →';$('again').textContent='Try another website';showReady(true);$('watch').focus()}
+$('watch').onclick=async()=>{if(offer){let o=offer;offer=null;picked=true;await select(o)}showReady(false);if(!landing)return;clock=0;play()}
+// ---------- share card: ChatGPT's SVG template and exporter; preview first ----------
+// Use the selected local WebP as a data URL. Pass preformatted display strings.
+async function tracetownCard(svgText,photoURL,{rtt,domain,detail,source}) {
+ if (!/^data:image\/webp;base64,/.test(photoURL)) throw Error('Expected an embedded WebP')
+ const root=new DOMParser().parseFromString(svgText,'image/svg+xml').documentElement
+ root.querySelector('#plate').setAttribute('href',photoURL)
+ const ctx=document.createElement('canvas').getContext('2d')
+ for(const [id,value,min] of [['domain',domain,38],['detail',detail,26],['source',source,24],['rtt',rtt,104]]){
+  const el=root.querySelector('#'+id)
+  let size=Number(el.getAttribute('font-size'))
+  const width=s=>{ctx.font=(el.getAttribute('font-weight')||400)+' '+size+'px Arial,sans-serif';return ctx.measureText(s).width}
+  if(!value)throw Error('Missing '+id)
+  while(width(value)>910&&size>min)size--
+  if(width(value)>910) throw Error('Shorten '+id+' before export')
+  el.setAttribute('font-size',size)
+  el.textContent=value
+ }
+ const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(root)],{type:'image/svg+xml'}))
+ try{
+  const img=new Image()
+  img.src=url
+  await img.decode()
+  ctx.canvas.width=1080
+  ctx.canvas.height=1350
+  ctx.drawImage(img,0,0)
+  return await new Promise((resolve,reject)=>ctx.canvas.toBlob(b=>b?resolve(b):reject(Error('PNG export failed'))))
+ }finally{URL.revokeObjectURL(url)}
+}
+
+const CARD_SVG="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1080\" height=\"1350\" viewBox=\"0 0 1080 1350\" font-family=\"Arial, sans-serif\" fill=\"#f6faff\">\n<title>Tracetown \u2022 Recorded round trip</title>\n<defs>\n<linearGradient id=\"shade\" x2=\"0\" y2=\"1\"><stop stop-color=\"#040c19\" stop-opacity=\".82\"/><stop offset=\".23\" stop-color=\"#040c19\" stop-opacity=\"0\"/><stop offset=\".52\" stop-color=\"#040c19\" stop-opacity=\".08\"/><stop offset=\".91\" stop-color=\"#040c19\"/><stop offset=\"1\" stop-color=\"#040c19\"/></linearGradient>\n</defs>\n<rect width=\"1080\" height=\"1350\" fill=\"#040c19\"/>\n<image id=\"plate\" href=\"A-home.webp\" width=\"1080\" height=\"884\" preserveAspectRatio=\"xMidYMid slice\"/>\n<rect width=\"1080\" height=\"920\" fill=\"url(#shade)\"/>\n<path d=\"M70 86h16l9-24 12 38 9-14h20\" fill=\"none\" stroke=\"#82f1ea\" stroke-width=\"6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>\n<text x=\"152\" y=\"95\" font-size=\"39\" font-weight=\"700\">Tracetown</text>\n<text x=\"1010\" y=\"92\" text-anchor=\"end\" font-size=\"23\" letter-spacing=\"2\" fill=\"#edebff\">ILLUSTRATED SCENE</text>\n<text x=\"68\" y=\"772\" font-weight=\"700\" font-size=\"25\" letter-spacing=\"4\" fill=\"#84ede9\">MEASURED ROUND TRIP</text>\n<text x=\"60\" y=\"938\" font-size=\"174\" font-weight=\"700\" letter-spacing=\"-6\" id=\"rtt\">40.8 ms</text>\n<text x=\"68\" y=\"1033\" id=\"domain\" font-weight=\"700\" font-size=\"66\">github.com</text>\n<text x=\"70\" y=\"1106\" id=\"detail\" font-size=\"36\" fill=\"#dbe5ef\">16 hops  \u00b7  Charter to GitHub</text>\n<path d=\"M70 1162H1010\" stroke=\"#354559\" stroke-width=\"2\"/>\n<text x=\"70\" y=\"1220\" id=\"source\" font-size=\"29\" fill=\"#bfcfdf\">RIPE Atlas 177421178  \u00b7  Probe 1012005  \u00b7  13 Dec 2026</text>\n<text x=\"70\" y=\"1281\" font-size=\"27\" fill=\"#99acbf\">Traceroute measures network round-trip time.</text>\n</svg>\n"
+const dataURL=async u=>{let b=await (await fetch(u)).blob();return await new Promise((ok,no)=>{let f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(b)})}
+let cardBlob=null
+$('share').onclick=async()=>{try{let f=route.hops.at(-1),E=endText(),ok=CUT.out.ok,src=route.source.length>60?route.source.slice(0,59)+'…':route.source
+  let svg=ok?CARD_SVG:CARD_SVG.replace('MEASURED ROUND TRIP','MEASURED ROUTE')
+  cardBlob=await tracetownCard(svg,await dataURL('plates/'+shotOf[CUT.home].color),{rtt:CUT.out.big,domain:route.name.length>30?route.name.slice(0,14)+'…'+route.name.slice(-14):route.name,detail:(ok?E[1].replace(' → ',' to '):CUT.out.sub+(CUT.out.sub2?' · '+CUT.out.sub2:'')).slice(0,64),source:src})
+  let img=$('cardimg');if(img.src)URL.revokeObjectURL(img.src);img.src=URL.createObjectURL(cardBlob);$('cardlink').href=img.src;$('cardlink').download='tracetown-'+route.name+'.png'
+  let file=new File([cardBlob],'tracetown-'+route.name+'.png',{type:'image/png'});$('cardshare').hidden=!(navigator.canShare&&navigator.canShare({files:[file]}));$('cardshare').onclick=()=>navigator.share({files:[file],title:'Tracetown',text:'Where does your internet go? '+route.name}).catch(()=>{})
+  $('card').showModal()}catch(e){$('rsrc').textContent='The share image could not be made in this browser.'}}
+$('closec').onclick=()=>$('card').close()
+$('passport').onclick=()=>{if(rec)return;pause();$('stamps').replaceChildren();for(let [d,s] of Object.entries(bookmarks)){let p=document.createElement('p');p.textContent='◈ '+d+' · '+s;$('stamps').append(p)}
+ if(!$('stamps').children.length)$('stamps').textContent='Finish a journey to collect its stamp.';$('book').showModal()}
+$('closeb').onclick=()=>$('book').close();$('closea').onclick=()=>$('about').close();$('note').onclick=()=>{if(!rec)$('perf').textContent='Playback: '+(avg?avg.toFixed(1)+' ms per frame, '+(1000/avg).toFixed(0)+' fps':'not measured yet')+' · quality '+tier+' · build '+BUILD;$('about').showModal()}
+$('originsel').value=pref;$('originsel').onchange=e=>{pref=e.target.value;try{pref==='auto'?localStorage.removeItem('tt3origin'):localStorage.tt3origin=pref}catch{};if(route)select(route).then(()=>{if(landing)paint(0)})}
+// ---------- vertical reel: the picture is rendered natively at 720 x 1280, type is drawn at final size ----------
+let RS=1;const reelCv=document.createElement('canvas');reelCv.width=720;reelCv.height=1280;const reelSize=hd=>{RS=hd?1.5:1;reelCv.width=720*RS;reelCv.height=1280*RS}
+function capture(rd,res){let c=recCtx;c.setTransform(RS,0,0,RS,0,0);c.drawImage(cv,0,0,720,1280);if(cur.shot.globe){let g=c.createLinearGradient(0,0,0,1280);g.addColorStop(0,'#02040acc');g.addColorStop(.14,'#02040a00');g.addColorStop(.5,'#02040a00');g.addColorStop(.86,'#02040ad0');c.fillStyle=g;c.fillRect(0,0,720,1280)}
+ c.textBaseline='alphabetic';c.fillStyle='#fff';c.font='650 34px Inter,system-ui,sans-serif';c.fillText('Tracetown',40,84);c.font='600 20px ui-monospace,monospace';let x=40
+ ;['Measured','Public record','Estimated','Illustrated'].forEach((n,k)=>{c.globalAlpha=(cur.lit||[]).includes(k)?1:.45;c.fillStyle=['#59e8ff','#72ecae','#ffbc75','#bb9bff'][k];c.fillText(n,x,128);x+=c.measureText(n).width+22});c.globalAlpha=1
+ let W0=640;const wrap=(txt,y,font,col,lh)=>{c.font=font;c.fillStyle=col;let line='';const put=()=>{c.fillText(line.replace(/\u200b/g,''),40,y);y+=lh;line=''},wd=x=>c.measureText(x.replace(/\u200b/g,'')).width;for(let w of String(txt).match(/[^ \u200b]+[ \u200b]?|[ \u200b]/g)||[]){while(wd(w)>W0){if(line){put();continue}let n=w.length;while(n>1&&wd(w.slice(0,n))>W0)n--;line=w.slice(0,n);put();w=w.slice(n)}if(wd(line+w)>W0+4&&line)put();line+=w}put();return y}
+ if(clock<1.6&&!res){let k=Math.min(sat(clock/.3),sat((1.6-clock)/.3));c.globalAlpha=k;let g3=c.createLinearGradient(0,470,0,760);g3.addColorStop(0,'#02040a00');g3.addColorStop(.35,'#02040aa8');g3.addColorStop(.75,'#02040aa8');g3.addColorStop(1,'#02040a00');if(!CUT.short){c.fillStyle=g3;c.fillRect(0,470,720,290)}c.fillStyle='#fff';c.font='600 30px Inter,system-ui,sans-serif';if(CUT.short){let g5=c.createLinearGradient(0,700,0,1010);g5.addColorStop(0,'#02040a00');g5.addColorStop(.3,'#02040a99');g5.addColorStop(.8,'#02040a99');g5.addColorStop(1,'#02040a00');c.fillStyle=g5;c.fillRect(0,700,720,310);W0=620;let y=824,L=CUT.hook.split('\n'),fs=60;c.font='720 60px Inter,system-ui,sans-serif';let mw=Math.max(...L.map(l=>c.measureText(l).width));if(mw>620)fs=Math.max(40,Math.floor(60*620/mw));for(let ln of L)y=wrap(soft(ln),y,'720 '+fs+'px Inter,system-ui,sans-serif','#fff',fs+10);if(!CUT.out.ok)wrap(soft(route.name),y+8,'500 30px Inter,system-ui,sans-serif','#9ff3ff',40);W0=640}else{c.fillText(CUT.out.ok?'A round trip to':'Tracing',40,560);let fs=76;do{c.font='720 '+fs+'px Inter,system-ui,sans-serif';fs-=4}while(c.measureText(route.name).width>640&&fs>=40);if(c.measureText(route.name).width>640)wrap(soft(route.name),628,c.font,'#fff',fs+10);else c.fillText(route.name,38,640)}c.globalAlpha=1}
+ else if(res){let O=CUT.out,a=sat((cur.u-.13)/.25),low=cur.shot.id==='O-dc'?40:0;c.globalAlpha=a;wrap(O.reelKicker,730+low,'600 22px ui-monospace,monospace','#7ff4ff',30);c.fillStyle='#fff';c.font='720 132px Inter,system-ui,sans-serif';c.fillText(O.big,36,860+low)
+  let y=wrap(soft(O.sub),920+low,'500 36px Inter,system-ui,sans-serif','#fff',46);if(O.sub2)y=wrap(O.sub2,y,'500 36px Inter,system-ui,sans-serif','#fff',46);if(!O.ok&&CUT.short)y=wrap(soft(route.name),y,'500 30px Inter,system-ui,sans-serif','#9ff3ff',40);if(O.line&&!CUT.short)y=wrap(soft(O.line),y,'400 28px Inter,system-ui,sans-serif','#fff',38);y=wrap(CUT.short?shortSource():route.source,y+4,'400 27px Inter,system-ui,sans-serif','#d6deee',35);y=wrap(O.note,y+(CUT.short?6:16),'400 22px Inter,system-ui,sans-serif','#aab6d3',30)
+  if(CUT.short){c.fillStyle='#fff';c.font='650 32px Inter,system-ui,sans-serif';c.fillText('Where does your internet go?',40,y+44);c.fillStyle='#7ff4ff';c.font='650 24px Inter,system-ui,sans-serif';c.fillText('Tracetown',40,y+82)}c.globalAlpha=1}
+ else if(rd&&clock>=1.6){let sh=cur.shown||cur.shot,isRet=!!(sh.rev||sh.ret),top=UPPER.has(sh.id)||isRet;W0=sh.id==='04'&&!isRet?500:640;c.globalAlpha=cur.ropa??1;if(W0===500){let g4=c.createLinearGradient(0,0,600,0);g4.addColorStop(0,'#02040a9c');g4.addColorStop(.72,'#02040a8a');g4.addColorStop(1,'#02040a00');c.fillStyle=g4;c.fillRect(0,790,600,300)}if(top){let g2=c.createLinearGradient(0,150,0,560);g2.addColorStop(0,'#02040a00');g2.addColorStop(.3,'#02040a8c');g2.addColorStop(.8,'#02040a8c');g2.addColorStop(1,'#02040a00');c.fillStyle=g2;c.fillRect(0,150,720,410)}let y=wrap(lab(rd.label).toUpperCase(),isRet?200:top?250:740,'600 22px ui-monospace,monospace','#7ff4ff',30);y=wrap(rd.main+(rd.ms?'   '+rd.ms:''),y+26,'650 50px Inter,system-ui,sans-serif','#fff',58);if(rd.detail)y=wrap(rd.detail.length>44?soft(rd.detail):rd.detail,y+2,'400 30px Inter,system-ui,sans-serif','#fff',38);if(rd.silent)y=wrap(rd.silent.replace('No reply','No replies'),y,'400 24px Inter,system-ui,sans-serif','#aab6d3',32);if(rd.after)y=wrap(rd.after,y,'400 26px Inter,system-ui,sans-serif','#c9d3ea',34);if(rd.place)y=wrap(rd.place,y,'400 28px Inter,system-ui,sans-serif','#ffbc75',36)
+  if(!/illustrated/i.test(rd.label))wrap('ILLUSTRATED SCENE · '+(rd.scene||'').toUpperCase(),y+8,'600 19px ui-monospace,monospace','#bb9bff',26)}
+ c.globalAlpha=1;c.fillStyle='#7ff4ff';c.fillRect(0,1274,720*clock/CUT.dur,6)}
+let shortMode=false;const recut=()=>{CUT=shortMode?cutShort(route):cut(route);$('scrub').max=CUT.dur}
+$('reel').onclick=()=>startReel($('reelq').value==='hd',$('reelcut').value==='short')
+function startReel(hd,short){if(rec)return;try{shortMode=!!short;recut();reelSize(hd);recCtx=reelCv.getContext('2d');let stream=reelCv.captureStream(30),chunks=[];try{if($('reelsnd').checked&&soundInit()){recDest=AC.createMediaStreamDestination();master.connect(recDest);recDest.stream.getAudioTracks().forEach(t=>stream.addTrack(t))}}catch(e){recDest=null}let m=new MediaRecorder(stream,{videoBitsPerSecond:hd?10e6:5e6})
+  m.ondataavailable=e=>e.data.size&&chunks.push(e.data);m.onstop=()=>{rec=null;stream.getTracks().forEach(t=>t.stop());if(recDest){try{master.disconnect(recDest)}catch(e){}recDest=null}if(shortMode){shortMode=false;recut();clock=CUT.dur}size();let l=$('save');if(l.href)URL.revokeObjectURL(l.href);l.href=URL.createObjectURL(new Blob(chunks,{type:m.mimeType}));l.download='tracetown-'+route.name+(short?'-15s':'')+(m.mimeType.includes('mp4')?'.mp4':'.webm');l.hidden=false;paint(clock)}
+  rec=m;size();clock=0;m.start();play()}catch(e){rec=null;$('rsrc').textContent='Recording is not available in this browser.'}}
+// ---------- sound: ten seeded, pre-rendered mono sources; a scheduler that knows only asset, start, stop and envelope ----------
+const SR=48000,SND={},SPEC={
+ orbit:{loop:4,seed:101,fader:-18,note:'pink 90-850 Hz, independent air layer 550-1300 Hz at -10 dB, slow irregular movement'},
+ room:{loop:4,seed:102,fader:-22,note:'pink 140-1600 Hz, softened above 1200 Hz, -3 dB dip at 500 Hz, static'},
+ road:{loop:9,seed:103,fader:-18,note:'brown+pink 100-2200 Hz with a diffuse 500-1100 Hz layer, irregular overlapping swells'},
+ ocean:{loop:10,seed:104,fader:-15,note:'three layers: deep 90-400 Hz, surface 450-1400 Hz (-5 dB, asymmetric swells), spray 1500-3200 Hz (-13 dB)'},
+ rack:{loop:5,seed:105,fader:-19,note:'white+pink 160-3200 Hz, three bands moving independently, -2 dB around 2.3 kHz'},
+ draw:{len:1.25,seed:106,fader:-13,note:'band-pass noise 500-1650 Hz, Q 0.6, 90 ms attack, fades from 65% of the arc; generated at the arc duration'},
+ launch:{len:.32,seed:107,fader:-13,note:'700-2700 Hz, 16 ms attack, 75 ms body, 150 ms release'},
+ contact:{len:.055,seed:108,fader:-10,note:'650-2800 Hz, 2.5 ms attack, 11 ms decay'},
+ return:{loop:6,seed:109,fader:-13,note:'pink 220-1400 Hz, air 1200-1800 Hz at -18 dB; gain and a closing low-pass (1800 to 1100 Hz) follow progress home; second air layer is return-air'},
+ 'settle-b':{len:.95,seed:110,fader:-12,note:'first candidate. A: small rounded contact 400-1100 Hz, 12 ms attack, 90 ms. B: warm air 280-1600 Hz from 35 ms, 120 ms rise, long decay'},
+ 'return-air':{loop:6,seed:112,fader:-25,note:'second air layer of the return, 700-1500 Hz, moving independently; drops a further 3 dB over the last quarter of the way home'},
+ settle:{len:.95,seed:111,fader:-12,note:'chosen in F.11 review: quieter contact 400-900 Hz; air opens from 500 to 1600 Hz as it rises over 140 ms, longer decay'}}
+function synth(name,len){const S=SPEC[name],dur=len||S.loop||S.len,xf=S.loop?Math.round(.35*SR):0,n=Math.round(dur*SR),N=n+xf
+ let a=S.seed>>>0;const rnd=()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
+ const white=()=>{let o=new Float32Array(N);for(let i=0;i<N;i++)o[i]=rnd()*2-1;return o}
+ const pink=()=>{let o=new Float32Array(N),b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;for(let i=0;i<N;i++){let w=rnd()*2-1;b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.153852;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;o[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.11;b6=w*.115926}return o}
+ const brown=()=>{let o=new Float32Array(N),y=0;for(let i=0;i<N;i++){y=(y+.02*(rnd()*2-1))/1.02;o[i]=y*3.5}return o}
+ // RBJ biquads; f may be a function of time for the sweep
+ const bq=(x,type,f,Q=.707,dB=0)=>{let o=new Float32Array(x.length),x1=0,x2=0,y1=0,y2=0,b0,b1,b2,a0,a1,a2;const set=fc=>{let w=2*Math.PI*Math.min(fc,SR*.45)/SR,c=Math.cos(w),al=Math.sin(w)/(2*Q),A=Math.pow(10,dB/40)
+   if(type==='lp'){b0=(1-c)/2;b1=1-c;b2=b0;a0=1+al;a1=-2*c;a2=1-al}else if(type==='hp'){b0=(1+c)/2;b1=-(1+c);b2=b0;a0=1+al;a1=-2*c;a2=1-al}else if(type==='bp'){b0=al;b1=0;b2=-al;a0=1+al;a1=-2*c;a2=1-al}else{b0=1+al*A;b1=-2*c;b2=1-al*A;a0=1+al/A;a1=-2*c;a2=1-al/A}}
+  let fn=typeof f==='function';if(!fn)set(f);for(let i=0;i<x.length;i++){if(fn&&i%32===0)set(f(i/SR));let v=(b0*x[i]+b1*x1+b2*x2-a1*y1-a2*y2)/a0;x2=x1;x1=x[i];y2=y1;y1=v;o[i]=v}return o}
+ const band=(x,lo,hi)=>bq(bq(bq(bq(x,'hp',lo),'hp',lo),'lp',hi),'lp',hi)
+ const mixw=(...p)=>{let o=new Float32Array(N);for(let k=0;k<p.length;k+=2){let g=p[k+1],x=p[k];for(let i=0;i<N;i++)o[i]+=x[i]*(typeof g==='function'?g(i):g)}return o}
+ const dB=x=>Math.pow(10,x/20)
+ // slow gain movement built from whole cycles of the loop so the seam stays invisible
+ const sway=(depth,ks)=>{let ph=ks.map(()=>rnd()*6.283),am=ks.map((k,j)=>1/(j+1)),tot=am.reduce((p,q)=>p+q,0);return i=>{let v=0,t=(i%n)/n;ks.forEach((k,j)=>v+=am[j]*Math.sin(6.283*k*t+ph[j]));return dB(depth*v/tot)}}
+ // irregular swells: bumps with a gentle build and a longer release, wrapped around the loop
+ const swell=(depth,count,rise,fall)=>{let L=n/SR,t0=[],acc=rnd()*L;for(let k=0;k<count;k++){t0.push(acc%L);acc+=L/count*(.55+.9*rnd())}let rr=t0.map(()=>rise*(.7+.6*rnd())),ff=t0.map(()=>fall*(.7+.6*rnd()));const raw=t=>{let v=0;for(let k=0;k<count;k++){let x=((t-t0[k])%L+L)%L;v+=x<rr[k]?Math.pow(Math.sin(1.5708*x/rr[k]),2):Math.exp(-(x-rr[k])/ff[k])}return v};let mx=0,mn=9;for(let q=0;q<400;q++){let v=raw(q*L/400);mx=Math.max(mx,v);mn=Math.min(mn,v)}return i=>dB(depth*(2*(raw((i%n)/SR)-mn)/(mx-mn||1)-1))}
+ const env=f=>{let o=new Float32Array(N);for(let i=0;i<N;i++)o[i]=f(i/SR);return o},mul=(x,e)=>{let o=new Float32Array(N);for(let i=0;i<N;i++)o[i]=x[i]*e[i];return o}
+ let y,sc=(g,k)=>i=>k*g(i),nr=x=>{let e=0;for(let i=0;i<N;i++)e+=x[i]*x[i];let k=1/Math.sqrt(e/N||1);for(let i=0;i<N;i++)x[i]*=k;return x}       // layers are balanced by RMS so the stated relative levels mean what they say
+ if(name==='orbit')y=mixw(nr(band(pink(),90,850)),sway(.7,[1,2,3]),nr(band(pink(),550,1300)),sc(swell(1.5,2,1.2,1.6),dB(-8)),bq(white(),'bp',2500,1),dB(-38))
+ else if(name==='room')y=bq(bq(band(pink(),140,1600),'lp',1200,.5),'pk',500,.9,-3)
+ else if(name==='road')y=mixw(nr(band(mixw(brown(),.6,pink(),.4),100,2200)),swell(1.2,3,1.1,1.5),nr(band(pink(),500,1100)),sc(swell(1.6,4,.9,1.3),dB(-6)))
+ else if(name==='ocean'){let surf=swell(4,3,1.3,2.6);y=mixw(nr(band(brown(),90,400)),sway(1.5,[1,2,3]),nr(band(pink(),450,1400)),sc(surf,dB(-5)),nr(band(white(),1500,3200)),sc(i=>Math.pow(surf(Math.max(0,i-Math.round(.35*SR))),1.6),dB(-13)))}
+ else if(name==='rack'){let src=mixw(white(),.35,pink(),1),full=bq(band(src,160,3200),'pk',2300,1,-2);y=mixw(bq(full,'lp',500),sway(.6,[1,2]),band(full,500,1500),sway(.6,[2,3]),bq(full,'hp',1500),sc(sway(.6,[1,3]),.8))}
+ else if(name==='draw'){let f=t=>500*Math.pow(1650/500,t/dur);y=mul(bq(bq(white(),'bp',f,.6),'bp',f,.6),env(t=>Math.sin(Math.min(1,t/.09)*1.5708)*(t<.65*dur?1:Math.cos(1.5708*(t-.65*dur)/(.35*dur)))))}
+ else if(name==='launch'){let e=env(t=>t<.016?Math.sin(1.5708*t/.016):t<.091?1-.25*(t-.016)/.075:.75*Math.exp(-(t-.091)/.05));y=mixw(mul(band(white(),700,2700),e),1,mul(band(white(),450,900),e),.4)}
+ else if(name==='contact')y=mul(band(white(),650,2800),env(t=>Math.sin(Math.min(1,t/.0025)*1.5708)*Math.exp(-Math.max(0,t-.0025)/.011)))
+ else if(name==='return')y=mixw(nr(band(pink(),220,1400)),sway(.8,[1,2,3]),nr(band(white(),1200,1800)),dB(-18))
+ else if(name==='return-air')y=mixw(nr(band(pink(),700,1500)),swell(1.5,3,.8,1.2))
+ else if(name==='settle-b')y=mixw(mul(band(white(),400,1100),env(t=>t<.012?Math.sin(1.5708*t/.012):t<.09?Math.cos(1.5708*(t-.012)/.078):0)),.32,mul(band(pink(),280,1600),env(t=>t<.035?0:t<.155?Math.pow(Math.sin(1.5708*(t-.035)/.12),2):Math.exp(-(t-.155)/.2))),1)
+ else y=mixw(mul(band(white(),400,900),env(t=>t<.012?Math.sin(1.5708*t/.012):t<.09?Math.cos(1.5708*(t-.012)/.078):0)),.2,mul(bq(band(pink(),280,1600),'lp',t=>t<.175?500+1100*Math.max(0,(t-.035)/.14):1600,.6),env(t=>t<.035?0:t<.175?Math.pow(Math.sin(1.5708*(t-.035)/.14),2):Math.exp(-(t-.175)/.24))),1)
+ let o=new Float32Array(n)
+ if(S.loop){for(let i=0;i<n;i++)o[i]=y[i+xf];for(let i=0;i<xf;i++){let k=i/xf;o[n-xf+i]=y[n+i]*Math.cos(k*1.5708)+y[i]*Math.sin(k*1.5708)}}       // equal-power seam: the tail of the take dissolves into its own lead-in
+ else{for(let i=0;i<n;i++)o[i]=y[i];let f=Math.round(.006*SR);for(let i=0;i<f;i++)o[n-1-i]*=i/f}
+ let pk=0;for(let i=0;i<n;i++)pk=Math.max(pk,Math.abs(o[i]));let g=dB(-3)/pk;for(let i=0;i<n;i++)o[i]*=g
+ return o}
+let SETTLE='settle';const EXT={},USE={}
+const sound=(name,len)=>{if(EXT[name]&&USE[name])return EXT[name];let k=len?name+'@'+len.toFixed(3):name;return SND[k]||(SND[k]=synth(name,len))}
+function parseWav(buf){let v=new DataView(buf),p=12,fmt=null,data=null;while(p+8<=v.byteLength){let id=String.fromCharCode(v.getUint8(p),v.getUint8(p+1),v.getUint8(p+2),v.getUint8(p+3)),sz=v.getUint32(p+4,true);if(id==='fmt ')fmt={tag:v.getUint16(p+8,true),ch:v.getUint16(p+10,true),sr:v.getUint32(p+12,true),bits:v.getUint16(p+22,true)};if(id==='data')data=[p+8,Math.min(sz,v.byteLength-p-8)];p+=8+sz+(sz&1)}
+ if(!fmt||!data||!(fmt.tag===1||fmt.tag===3||fmt.tag===65534)||![16,24,32].includes(fmt.bits))throw Error('unsupported WAV');let by=fmt.bits/8,n=Math.floor(data[1]/(by*fmt.ch)),x=new Float32Array(n)
+ for(let i=0;i<n;i++){let s=0;for(let c=0;c<fmt.ch;c++){let q=data[0]+(i*fmt.ch+c)*by;s+=fmt.bits===16?v.getInt16(q,true)/32768:fmt.bits===24?((v.getInt8(q+2)<<16)|(v.getUint8(q+1)<<8)|v.getUint8(q))/8388608:fmt.tag===3?v.getFloat32(q,true):v.getInt32(q,true)/2147483648}x[i]=s/fmt.ch}
+ if(fmt.sr!==SR){let m=Math.round(n*SR/fmt.sr),y=new Float32Array(m);for(let i=0;i<m;i++){let q=i*fmt.sr/SR,k=Math.floor(q),fr=q-k;y[i]=x[k]*(1-fr)+(x[Math.min(n-1,k+1)]||0)*fr}x=y}
+ let pk=0;for(let i=0;i<x.length;i++)pk=Math.max(pk,Math.abs(x[i]));if(pk>0){let g=Math.pow(10,-3/20)/pk;for(let i=0;i<x.length;i++)x[i]*=g}return x}
+let assetsLoaded=null
+function loadAssets(){return assetsLoaded||(assetsLoaded=fetch('sounds/index.json').then(r=>r.ok?r.json():[]).then(list=>Promise.all((Array.isArray(list)?list:[]).filter(n=>SPEC[n]).map(n=>fetch('sounds/'+n+'.wav').then(r=>r.ok?r.arrayBuffer():null).then(b=>{if(b){EXT[n]=parseWav(b);USE[n]=true;for(let k in ABUF)if(k===n||k.startsWith(n+'@'))delete ABUF[k]}}).catch(()=>{})))).catch(()=>{}).then(()=>Object.keys(EXT)))}
+// the cue sheet: resolved from the film's own event list, beds by plate, one continuous return, silence after an unanswered trace
+function soundCues(){let T=timeline(),E=T.events,t={},rows=[];for(let e of E)t[e.type]=e.t
+ const cue=(asset,a,b,attack,release,trigger,extra={})=>{if(a==null||b==null||!(b>a))return;rows.push({asset,start:a,stop:Math.min(b,T.duration),gain_db:SPEC[asset].fader,attack_ms:attack,release_ms:Math.min(release,Math.round((b-a)*1000-attack)),trigger,rate:1,...extra})}
+ let beds=[];for(let e of E){if(e.type!=='shot_start'||['return','origin_return','result'].includes(e.kind))continue;let p=e.plate,name={G:'orbit','06':'ocean',B:'road',C:'rack','10':'rack','05':'rack','O-dc':'rack'}[p]||'room';if(!beds.length||name!==beds.at(-1)[1])beds.push([e.t,name,p])}
+ beds.forEach(([a,name,p],i)=>{let b,rel=120;if(i+1<beds.length&&name==='ocean'){b=beds[i+1][0];rel=350}else if(i+1<beds.length)b=beds[i+1][0]+.12;else if(T.answered){b=t.port_contact;rel=140}else{b=t.silence_start;rel=Math.round((b-t.cyan_fade_start)*1000)}cue(name,a,b,120,rel,'shot_start '+p)})
+ if(CUT.model.places.length>1&&t.route_draw_end>t.route_draw_start)cue('draw',t.route_draw_start,t.route_draw_end,0,0,'route_draw_start',{len:+(t.route_draw_end-t.route_draw_start).toFixed(3)})
+ if(t.cyan_departure!=null&&!CUT.out.silentAll)cue('launch',t.cyan_departure,t.cyan_departure+.32,0,65,'cyan_departure')
+ if(T.answered){cue('contact',t.port_contact,t.port_contact+.055,0,10,'port_contact');{let D=t.origin_relight-t.amber_return_start;let LP=[[0,1800],[.35,1600],[.65,1350],[.85,1100],[1,1100]],PG=[[.1,0],[.35,-1.5],[.65,-2.5],[.85,-3.5],[1,-3.5]];cue('return',t.amber_return_start,t.origin_relight,Math.round(100*D),Math.round(150*D),'amber_return_start',{progress_db:PG,lowpass:LP});cue('return-air',t.amber_return_start,t.origin_relight,Math.round(100*D),Math.round(150*D),'amber_return_start',{progress_db:[[.1,0],[.35,-1.5],[.65,-2.5],[.75,-2.85],[.85,-4.7],[1,-6.5]],lowpass:LP})}cue(SETTLE,t.origin_relight,t.origin_relight+.95,0,340,'origin_relight')}
+ return {edit:T.edit,domain:T.domain,duration:T.duration,master_db:MASTER_DB,cues:rows.sort((x,y)=>x.start-y.start)}}
+let MASTER_DB=9;const lpAt=(c,t)=>{let p=Math.max(0,Math.min(1,(t-c.start)/(c.stop-c.start))),P=c.lowpass,k=Math.max(1,P.findIndex(q=>q[0]>=p));return P[k-1][1]+(P[k][1]-P[k-1][1])*(p-P[k-1][0])/((P[k][0]-P[k-1][0])||1)}
+const envAt=(c,t)=>{let a=c.attack_ms/1000,r=c.release_ms/1000,x=t-c.start,z=c.stop-t,g=1;if(c.progress_db){let p=x/(c.stop-c.start),P=c.progress_db,k=P.findIndex(q=>q[0]>=p);g=k<=0?1:Math.pow(10,(P[k-1][1]+(P[k][1]-P[k-1][1])*(p-P[k-1][0])/(P[k][0]-P[k-1][0]))/20)}return g*(a>0&&x<a?Math.sin(1.5708*x/a):1)*(r>0&&z<r?Math.cos(1.5708*(1-Math.max(0,z)/r)):1)}
+// the same schedule rendered sample by sample, for export checks and review files
+function soundMix(){let Q=soundCues(),n=Math.round(Q.duration*SR),o=new Float32Array(n),M=Math.pow(10,MASTER_DB/20)
+ for(let c of Q.cues){let b=sound(c.asset,c.len),loop=!!SPEC[c.asset].loop,g=M*Math.pow(10,c.gain_db/20),i0=Math.round(c.start*SR),i1=Math.min(n,Math.round(c.stop*SR))
+  let x1=0,x2=0,y1=0,y2=0,b0=1,b1=0,b2=0,a1=0,a2=0
+  for(let i=i0;i<i1;i++){let k=i-i0;if(!loop&&k>=b.length)break;let v=b[k%b.length]*g*envAt(c,i/SR)
+   if(c.lowpass){if(k%64===0){let w=6.2832*lpAt(c,i/SR)/SR,cs=Math.cos(w),al=Math.sin(w)/1.4142,a0=1+al;b0=(1-cs)/2/a0;b1=(1-cs)/a0;b2=b0;a1=-2*cs/a0;a2=(1-al)/a0}let y=b0*v+b1*x1+b2*x2-a1*y1-a2*y2;x2=x1;x1=v;y2=y1;y1=y;v=y}
+   o[i]+=v}}
+ return o}
+function wavOf(x){let n=x.length,v=new DataView(new ArrayBuffer(44+2*n)),w=(o,s)=>[...s].forEach((ch,i)=>v.setUint8(o+i,ch.charCodeAt(0)));w(0,'RIFF');v.setUint32(4,36+2*n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,SR,true);v.setUint32(28,SR*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,2*n,true)
+ for(let i=0;i<n;i++)v.setInt16(44+2*i,Math.max(-32768,Math.min(32767,Math.round(x[i]*32767))),true);let u=new Uint8Array(v.buffer),s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
+// live playback: one AudioContext, buffers made once, everything scheduled on the audio clock
+let AC=null,master=null,monitor=null,recDest=null,live=[],sndOn=false,ABUF={};try{sndOn=localStorage.tt3snd==='1'}catch{}
+function soundInit(){if(AC)return true;try{AC=new (window.AudioContext||window.webkitAudioContext)({sampleRate:SR})}catch(e){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e2){return false}}
+ master=AC.createGain();master.gain.value=Math.pow(10,MASTER_DB/20);monitor=AC.createGain();monitor.gain.value=sndOn?1:0;master.connect(monitor);monitor.connect(AC.destination)
+ loadAssets().then(l=>{if(l.length&&run)soundStart()});return true}
+const abuf=c=>{let k=EXT[c.asset]&&USE[c.asset]?c.asset:c.len?c.asset+'@'+c.len.toFixed(3):c.asset;if(!ABUF[k]){let d=sound(c.asset,c.len),b=AC.createBuffer(1,d.length,SR);b.copyToChannel(d,0);ABUF[k]=b}return ABUF[k]}
+function soundStop(){for(let s of live){try{s.stop()}catch(e){}}live=[]}
+function soundStart(){soundStop();if(!AC||!(sndOn||recDest))return;if(AC.state==='suspended')AC.resume();let Q=soundCues(),now=AC.currentTime+.03,t0=clock
+ for(let c of Q.cues){if(c.stop<=t0+.02)continue;let loop=!!SPEC[c.asset].loop,late=c.start<t0;if(late&&!loop)continue                 // a scrub never replays an impact
+  let src=AC.createBufferSource(),g=AC.createGain(),G=Math.pow(10,c.gain_db/20),from=Math.max(c.start,t0),at=now+(from-t0),D=c.stop-from;src.buffer=abuf(c);src.loop=loop;if(c.lowpass){let F=AC.createBiquadFilter();F.type='lowpass';F.Q.value=.707;F.frequency.setValueAtTime(lpAt(c,from),at);for(let q of c.lowpass){let tq=c.start+q[0]*(c.stop-c.start);if(tq>from)F.frequency.linearRampToValueAtTime(q[1],now+(tq-t0))}src.connect(F);F.connect(g)}else src.connect(g);g.connect(master)
+  let N=Math.max(3,Math.min(400,Math.ceil(D/.02))),cv=new Float32Array(N);for(let k=0;k<N;k++){let tt=from+D*k/(N-1);cv[k]=G*envAt(c,tt)*(late?Math.min(1,(tt-t0)/.06):1)}cv[N-1]=c.release_ms?0:cv[N-1]
+  g.gain.setValueAtTime(cv[0],at);g.gain.setValueCurveAtTime(cv,at,D)
+  src.start(at,late&&loop?(t0-c.start)%src.buffer.duration:0);src.stop(at+D+.02);live.push(src)}}
+function soundToggle(v){sndOn=v;try{localStorage.tt3snd=v?'1':'0'}catch{};let b=$('snd');b.textContent=v?'Sound on':'Sound off';b.setAttribute('aria-pressed',v);$('reelsnd').checked=v;if(v&&!soundInit()){sndOn=false;b.textContent='No sound';return}if(monitor)monitor.gain.value=v?1:0;if(run)soundStart();else soundStop()}
+$('snd').onclick=()=>soundToggle(!sndOn);$('snd').textContent=sndOn?'Sound on':'Sound off';$('snd').setAttribute('aria-pressed',sndOn);$('reelsnd').checked=sndOn
+addEventListener('resize',()=>{size();if(CUT)paint(clock)})
+if(!glOK){$('source').textContent='This browser cannot show the film (WebGL is unavailable). Explore still works.'}
+size();select(ROUTES[0]).catch(e=>{$('source').textContent='Could not load the pictures. Check the connection and reload.'});paint(0);requestAnimationFrame(frame)
+</script>
